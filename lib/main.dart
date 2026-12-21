@@ -592,6 +592,19 @@ class TournamentCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Text(game, style: const TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)), const Spacer(), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: purple.withOpacity(.2), borderRadius: BorderRadius.circular(20)), child: Text(tag, style: const TextStyle(color: purple, fontSize: 10, fontWeight: FontWeight.bold)))]), const SizedBox(height: 12), Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)), const SizedBox(height: 8), Row(children: [const Icon(Icons.confirmation_number_outlined, size: 16, color: Colors.white54), const SizedBox(width: 6), Text(fee, style: const TextStyle(color: Colors.white70)), const Spacer(), Text(prize, style: const TextStyle(color: Colors.white54, fontSize: 11))]) ]));
 }
 
+class _ReturnToAppObserver extends WidgetsBindingObserver {
+  final Completer<void> returned = Completer<void>();
+  bool leftApp = false;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      leftApp = true;
+    } else if (state == AppLifecycleState.resumed && leftApp && !returned.isCompleted) {
+      returned.complete();
+    }
+  }
+}
+
 class TournamentPage extends StatelessWidget {
   const TournamentPage({super.key});
 
@@ -599,44 +612,25 @@ class TournamentPage extends StatelessWidget {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
-    // Open the WhatsApp channel first. When the player returns to the app,
-    // continue registration automatically without a checkbox or extra tap.
+    // Open WhatsApp and automatically continue when the app resumes.
+    // Resume means return to app, not verified channel follow.
     final uri = Uri.parse('https://whatsapp.com/channel/0029Vb9CNdj0rGiTv3gYrT0L');
+    final resumeWaiter = _ReturnToAppObserver();
+    WidgetsBinding.instance.addObserver(resumeWaiter);
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('WhatsApp channel open nahi hua.')),
-        );
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('WhatsApp channel open nahi hua.')));
+        return;
       }
+      await resumeWaiter.returned.future.timeout(const Duration(minutes: 5));
+    } on TimeoutException {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('App mein wapas aane par registration try karo.')));
       return;
+    } finally {
+      WidgetsBinding.instance.removeObserver(resumeWaiter);
     }
-
-    // Wait until the player returns to this app from the external channel.
-    // AppLifecycleState.resumed is used as the return signal; it does NOT
-    // prove the player actually followed the WhatsApp channel.
-    final returned = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: panel,
-        title: const Text('WhatsApp Channel'),
-        content: const Text('Channel khol kar app mein wapas aao. Wapas aane par registration continue hoga.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('CANCEL'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('I AM BACK'),
-          ),
-        ],
-      ),
-    );
-    if (returned != true || !context.mounted) return;
-
+    if (!context.mounted) return;
     final ref = FirebaseFirestore.instance.collection('registrations').doc('${user.uid}_$tournamentId');
     try {
       await FirebaseFirestore.instance.runTransaction((tx) async {
