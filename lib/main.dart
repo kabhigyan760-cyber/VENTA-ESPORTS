@@ -155,23 +155,216 @@ class _MainShellState extends State<MainShell> {
   }
 }
 
-class OwnerShell extends StatelessWidget {
+class OwnerShell extends StatefulWidget {
   const OwnerShell({super.key});
+  @override
+  State<OwnerShell> createState() => _OwnerShellState();
+}
+
+class _OwnerShellState extends State<OwnerShell> {
+  int selected = 0;
+  static const pages = <Widget>[
+    OwnerOverviewPage(),
+    OwnerDashboardPage(),
+    OwnerPlayersPage(),
+    OwnerWalletPage(),
+    OwnerAnnouncementsPage(),
+    OwnerAnalyticsPage(),
+  ];
+  static const labels = ['Overview', 'Tournaments', 'Players', 'Wallet', 'Updates', 'Analytics'];
+  static const icons = [
+    Icons.dashboard_rounded, Icons.emoji_events_rounded, Icons.groups_rounded,
+    Icons.account_balance_wallet_rounded, Icons.campaign_rounded, Icons.insights_rounded,
+  ];
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('VENTA OWNER PANEL'),
-      backgroundColor: const Color(0xFF101321),
-      actions: [
-        IconButton(
-          tooltip: 'Sign out',
-          onPressed: () => FirebaseAuth.instance.signOut(),
-          icon: const Icon(Icons.logout),
+      title: Row(children: [
+        const Icon(Icons.bolt, color: purple),
+        const SizedBox(width: 8),
+        const Text('VENTA ESPORTS'),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(color: purple.withOpacity(.18), borderRadius: BorderRadius.circular(8)),
+          child: const Text('OWNER', style: TextStyle(color: purple, fontSize: 10, fontWeight: FontWeight.w900)),
         ),
-      ],
+      ]),
+      backgroundColor: const Color(0xFF101321),
+      actions: [IconButton(
+        tooltip: 'Sign out',
+        onPressed: () => FirebaseAuth.instance.signOut(),
+        icon: const Icon(Icons.logout),
+      )],
     ),
-    body: const SafeArea(child: OwnerDashboardPage()),
+    body: SafeArea(child: IndexedStack(index: selected, children: pages)),
+    bottomNavigationBar: NavigationBar(
+      backgroundColor: const Color(0xFF101321),
+      indicatorColor: purple.withOpacity(.22),
+      selectedIndex: selected,
+      onDestinationSelected: (i) => setState(() => selected = i),
+      destinations: List.generate(labels.length, (i) => NavigationDestination(
+        icon: Icon(icons[i]), selectedIcon: Icon(icons[i], color: purple), label: labels[i],
+      )),
+    ),
   );
+}
+
+class OwnerOverviewPage extends StatelessWidget {
+  const OwnerOverviewPage({super.key});
+
+  Widget metric(String title, String value, IconData icon, Color color) => Container(
+    padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: color.withOpacity(.25))),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, color: color), const SizedBox(height: 12),
+      Text(value, style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900)),
+      Text(title, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+    ]),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFF30205D), Color(0xFF101A35)]),
+        borderRadius: BorderRadius.circular(20), border: Border.all(color: purple.withOpacity(.5)),
+      ),
+      child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('COMMAND CENTER', style: TextStyle(color: blue, fontSize: 10, letterSpacing: 2, fontWeight: FontWeight.bold)),
+        SizedBox(height: 8), Text('Owner Overview', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        SizedBox(height: 5), Text('Manage tournaments, players and updates from one place.', style: TextStyle(color: Colors.white70)),
+      ]),
+    ),
+    const SizedBox(height: 18),
+    const Text('LIVE PLATFORM SNAPSHOT', style: TextStyle(color: blue, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+    const SizedBox(height: 10),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('registrations').snapshots(),
+      builder: (context, s) {
+        final count = s.data?.docs.length;
+        return GridView.count(
+          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.65,
+          children: [
+            metric('Registrations', count?.toString() ?? (s.hasError ? '—' : '…'), Icons.groups_rounded, blue),
+            metric('Active tournaments', '—', Icons.emoji_events_rounded, purple),
+            metric('Wallet operations', 'Disabled', Icons.account_balance_wallet_rounded, Colors.orangeAccent),
+            metric('Pending review', '—', Icons.pending_actions_rounded, Colors.amber),
+          ],
+        );
+      },
+    ),
+    const SizedBox(height: 16),
+    Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14)),
+      child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.info_outline, color: blue), SizedBox(width: 10),
+        Expanded(child: Text('Some totals stay unavailable until secure owner-only Firestore rules and backend summaries are configured. Wallet is read-only; no real payments or payouts are active.', style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.4))),
+      ]),
+    ),
+  ]);
+}
+
+class OwnerPlayersPage extends StatelessWidget {
+  const OwnerPlayersPage({super.key});
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('Player Management', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 5), const Text('Registration directory and player IDs', style: TextStyle(color: Colors.white60)),
+    const SizedBox(height: 14),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('registrations').orderBy('createdAt', descending: true).limit(100).snapshots(),
+      builder: (context, s) {
+        if (s.hasError) return const Text('Player list unavailable. Owner-only Firestore read rules must be published first.', style: TextStyle(color: Colors.orangeAccent));
+        if (!s.hasData) return const Center(child: CircularProgressIndicator());
+        if (s.data!.docs.isEmpty) return const Text('No player registrations yet.', style: TextStyle(color: Colors.white60));
+        return Column(children: s.data!.docs.map((doc) {
+          final d = doc.data();
+          return Card(color: panel, child: ListTile(
+            leading: const CircleAvatar(backgroundColor: Color(0x332C9BFF), child: Icon(Icons.person, color: blue)),
+            title: Text((d['email'] as String?) ?? 'Player'),
+            subtitle: Text('${d['tournamentTitle'] ?? 'Tournament'} • ${d['status'] ?? 'registered'}'),
+            trailing: IconButton(icon: const Icon(Icons.copy, color: blue), onPressed: () {
+              Clipboard.setData(ClipboardData(text: (d['uid'] as String?) ?? ''));
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Player UID copied.')));
+            }),
+          ));
+        }).toList());
+      },
+    ),
+  ]);
+}
+
+class OwnerWalletPage extends StatelessWidget {
+  const OwnerWalletPage({super.key});
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('Wallet Overview', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 5), const Text('Read-only financial status', style: TextStyle(color: Colors.white60)),
+    const SizedBox(height: 18),
+    Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF30205D), Color(0xFF121A35)]), borderRadius: BorderRadius.circular(18), border: Border.all(color: purple.withOpacity(.4))),
+      child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('PAYMENTS', style: TextStyle(color: blue, letterSpacing: 1.5, fontSize: 11)),
+        SizedBox(height: 10), Text('Not connected', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+        SizedBox(height: 6), Text('No live deposits, withdrawals or payouts are enabled.', style: TextStyle(color: Colors.white70)),
+      ]),
+    ),
+    const SizedBox(height: 14),
+    const ListTile(leading: Icon(Icons.lock_outline, color: blue), title: Text('Wallet ledger'), subtitle: Text('Will show verified credits/debits after a trusted server backend is configured.')),
+    const ListTile(leading: Icon(Icons.receipt_long, color: blue), title: Text('Transaction reports'), subtitle: Text('No live payment transactions are currently recorded.')),
+    const Text('Do not treat player wallet balances as owner revenue. Any future payment setup requires adult-managed merchant onboarding and legal review.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+  ]);
+}
+
+class OwnerAnnouncementsPage extends StatelessWidget {
+  const OwnerAnnouncementsPage({super.key});
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('Announcements', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 5), const Text('Prepare updates for players', style: TextStyle(color: Colors.white60)),
+    const SizedBox(height: 16),
+    const TextField(enabled: false, decoration: InputDecoration(labelText: 'Announcement title', border: OutlineInputBorder())),
+    const SizedBox(height: 12),
+    const TextField(enabled: false, maxLines: 4, decoration: InputDecoration(labelText: 'Message', border: OutlineInputBorder())),
+    const SizedBox(height: 12),
+    const FilledButton(onPressed: null, child: Text('PUBLISH ANNOUNCEMENT')),
+    const SizedBox(height: 12),
+    const Text('Publishing is paused until announcement Firestore rules and a trusted notification delivery service are configured. This screen does not claim to send notifications.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+  ]);
+}
+
+class OwnerAnalyticsPage extends StatelessWidget {
+  const OwnerAnalyticsPage({super.key});
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
+    const Text('Analytics', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 5), const Text('Platform activity snapshot', style: TextStyle(color: Colors.white60)),
+    const SizedBox(height: 18),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('registrations').snapshots(),
+      builder: (context, s) {
+        final count = s.data?.docs.length;
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('TOTAL REGISTRATIONS', style: TextStyle(color: blue, fontSize: 11, letterSpacing: 1)),
+            const SizedBox(height: 8),
+            Text(count?.toString() ?? (s.hasError ? 'Unavailable' : 'Loading…'), style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900)),
+            if (s.hasError) const Text('Owner-only Firestore read access is not configured.', style: TextStyle(color: Colors.orangeAccent, fontSize: 11)),
+          ]),
+        );
+      },
+    ),
+    const SizedBox(height: 14),
+    const Text('More charts require reliable event timestamps and backend aggregation. No estimates are shown as real analytics.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+  ]);
 }
 
 class HomePage extends StatelessWidget {
