@@ -135,12 +135,13 @@ class _MainShellState extends State<MainShell> {
   int selected = 0;
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[const HomePage(), const TournamentPage(), const WalletPage(), const ProfilePage()];
+    final pages = <Widget>[const HomePage(), const TournamentPage(), const WalletPage(), const ProfilePage(), const PlayerUpdatesPage()];
     final destinations = <NavigationDestination>[
       const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
       const NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'Tournaments'),
       const NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
       const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+      const NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign), label: 'Updates'),
     ];
     return Scaffold(
       body: SafeArea(child: pages[selected]),
@@ -582,17 +583,57 @@ class TournamentPage extends StatelessWidget {
     const SizedBox(height: 8),
     const Text('Find your next competition', style: TextStyle(color: Colors.white60)),
     const SizedBox(height: 20),
-    Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('BATTLE ROYALE', style: TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
-      const SizedBox(height: 10),
-      const Text('Venta Weekly Showdown', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 6),
-      const Text('Free Entry • Open for registration', style: TextStyle(color: Colors.white60)),
-      const SizedBox(height: 14),
-      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _register(context, 'weekly_showdown', 'Venta Weekly Showdown'), icon: const Icon(Icons.sports_esports), label: const Text('REGISTER FREE'))),
-    ])),
-    const SizedBox(height: 12),
-    const TournamentCard(game: 'SQUAD ARENA', title: 'Squad Clash Cup', fee: 'Coming Soon', prize: 'Registration not open', tag: 'SOON'),
+    const Text('Available Tournaments', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('tournaments').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('Tournament list load nahi hui. Firestore read rules check karo.', style: TextStyle(color: Colors.orangeAccent));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final docs = [...snapshot.data!.docs];
+        docs.sort((a, b) {
+          final at = a.data()['updatedAt'];
+          final bt = b.data()['updatedAt'];
+          final ad = at is Timestamp ? at : Timestamp(0, 0);
+          final bd = bt is Timestamp ? bt : Timestamp(0, 0);
+          return bd.compareTo(ad);
+        });
+        if (docs.isEmpty) return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
+          child: const Text('Abhi owner ne koi tournament publish nahi kiya hai.', style: TextStyle(color: Colors.white60)),
+        );
+        return Column(children: docs.map((doc) {
+          final d = doc.data();
+          final title = d['title'] as String? ?? doc.id;
+          final game = d['game'] as String? ?? 'ESPORTS';
+          final status = d['status'] as String? ?? 'OPEN';
+          final isOpen = status.toLowerCase() == 'open';
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(game.toUpperCase(), style: const TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
+                const Spacer(),
+                Text(status.toUpperCase(), style: TextStyle(color: isOpen ? Colors.greenAccent : Colors.orangeAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+              ]),
+              const SizedBox(height: 10),
+              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Text('Tournament ID: ${doc.id}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              const SizedBox(height: 12),
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: isOpen ? () => _register(context, doc.id, title) : null,
+                icon: const Icon(Icons.sports_esports),
+                label: Text(isOpen ? 'REGISTER FREE' : 'REGISTRATION CLOSED'),
+              )),
+            ]),
+          );
+        }).toList());
+      },
+    ),
     const SizedBox(height: 22),
     const Text('My Registrations', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
     const SizedBox(height: 10),
@@ -732,6 +773,104 @@ class WalletPage extends StatelessWidget {
 }
 
 
+
+class PlayerUpdatesPage extends StatelessWidget {
+  const PlayerUpdatesPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final registrations = FirebaseFirestore.instance.collection('registrations').where('uid', isEqualTo: uid).snapshots();
+    return ListView(padding: const EdgeInsets.all(18), children: [
+      const Text('Player Updates', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 5),
+      const Text('Owner announcements, tournament activity, match access and your results.', style: TextStyle(color: Colors.white60)),
+      const SizedBox(height: 18),
+      const Text('ANNOUNCEMENTS', style: TextStyle(color: blue, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1)),
+      const SizedBox(height: 8),
+      const PlayerAnnouncementsFeed(),
+      const SizedBox(height: 18),
+      const Text('MY REGISTERED TOURNAMENTS', style: TextStyle(color: blue, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1)),
+      const SizedBox(height: 8),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: registrations,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('Registration data load nahi hua. Firestore rules check karo.', style: TextStyle(color: Colors.orangeAccent));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          if (snapshot.data!.docs.isEmpty) return const Text('Kisi tournament mein registration nahi hai. Register karne ke baad updates yahan dikhenge.', style: TextStyle(color: Colors.white60));
+          return Column(children: snapshot.data!.docs.map((doc) {
+            final data = doc.data();
+            final tournamentId = data['tournamentId'] as String? ?? '';
+            final title = data['tournamentTitle'] as String? ?? 'Tournament';
+            if (tournamentId.isEmpty) return const SizedBox.shrink();
+            return _RegisteredTournamentUpdateCard(tournamentId: tournamentId, fallbackTitle: title);
+          }).toList());
+        },
+      ),
+      const SizedBox(height: 14),
+      const Text('Wallet balance aur transaction history aapke private My Wallet tab mein hi rehte hain.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+    ]);
+  }
+}
+
+class _RegisteredTournamentUpdateCard extends StatelessWidget {
+  final String tournamentId;
+  final String fallbackTitle;
+  const _RegisteredTournamentUpdateCard({required this.tournamentId, required this.fallbackTitle});
+  @override
+  Widget build(BuildContext context) {
+    final tournament = FirebaseFirestore.instance.collection('tournaments').doc(tournamentId);
+    final match = tournament.collection('matchDetails').doc('credentials');
+    final result = tournament.collection('results').doc(FirebaseAuth.instance.currentUser!.uid);
+    return Card(color: panel, margin: const EdgeInsets.only(bottom: 12), child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: tournament.snapshots(),
+        builder: (context, tournamentSnapshot) {
+          final td = tournamentSnapshot.data?.data();
+          final title = (td?['title'] as String?) ?? fallbackTitle;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [const Icon(Icons.emoji_events_outlined, color: purple), const SizedBox(width: 8), Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)))]),
+            const SizedBox(height: 8),
+            Text(tournamentSnapshot.hasError ? 'Tournament update unavailable.' : td == null ? 'Tournament details are being prepared.' : 'Tournament details updated by owner.', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+            const Divider(color: Colors.white12, height: 22),
+            StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: match.snapshots(),
+              builder: (context, matchSnapshot) {
+                final md = matchSnapshot.data?.data();
+                if (matchSnapshot.hasError) return const Text('Match details abhi load nahi ho paaye.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12));
+                if (md == null) return const Row(children: [Icon(Icons.lock_outline, size: 17, color: Colors.white54), SizedBox(width: 7), Text('Match ID / password abhi publish nahi hua.', style: TextStyle(color: Colors.white60, fontSize: 12))]);
+                return Container(width: double.infinity, padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('REGISTERED PLAYER MATCH ACCESS', style: TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  SelectableText('Match ID: ${md['matchId'] ?? 'Not set'}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 5),
+                  SelectableText('Password: ${md['password'] ?? 'Not set'}'),
+                ]));
+              },
+            ),
+            const SizedBox(height: 10),
+            StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: result.snapshots(),
+              builder: (context, resultSnapshot) {
+                final rd = resultSnapshot.data?.data();
+                if (resultSnapshot.hasError) return const Text('Your result is not available yet.', style: TextStyle(color: Colors.white54, fontSize: 12));
+                if (rd == null) return const Text('Winner / prize result pending.', style: TextStyle(color: Colors.white54, fontSize: 12));
+                return Container(width: double.infinity, padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: Colors.green.withOpacity(.08), borderRadius: BorderRadius.circular(10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('YOUR RESULT & PRIZE', style: TextStyle(color: Colors.greenAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  Text(rd['prizeTitle'] as String? ?? 'Prize recorded'),
+                  if ((rd['prizeAmount'] as String? ?? '').isNotEmpty) Text('Prize: ${rd['prizeAmount']}'),
+                  Text('Status: ${rd['payoutStatus'] ?? 'pending'}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                ]));
+              },
+            ),
+          ]);
+        },
+      ),
+    ));
+  }
+}
+
 class OwnerDashboardPage extends StatefulWidget {
   const OwnerDashboardPage({super.key});
   @override
@@ -752,6 +891,30 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
 
   bool get isOwner => FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'abhigyankumar899@gmail.com';
   CollectionReference<Map<String, dynamic>> get tournaments => FirebaseFirestore.instance.collection('tournaments');
+
+  Future<void> _publishTournament() async {
+    final id = tournamentId.text.trim();
+    final title = tournamentTitle.text.trim();
+    if (id.isEmpty || title.length < 3) {
+      setState(() => message = 'Tournament ID aur kam se kam 3-character title bharna zaroori hai.');
+      return;
+    }
+    setState(() { busy = true; message = null; });
+    try {
+      await tournaments.doc(id).set({
+        'title': title,
+        'game': 'BATTLE ROYALE',
+        'status': 'open',
+        'updatedAt': FieldValue.serverTimestamp(),
+        'publishedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) setState(() => message = 'Tournament player list ke liye publish ho gaya.');
+    } on FirebaseException catch (e) {
+      if (mounted) setState(() => message = 'Publish failed: ${e.message ?? e.code}. Owner email verify aur Firestore rules check karo.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
 
   Future<void> _saveMatch() async {
     final id = tournamentId.text.trim();
@@ -841,6 +1004,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       TextField(controller: tournamentId, decoration: const InputDecoration(labelText: 'Tournament ID (example: weekly_showdown)', border: OutlineInputBorder())),
       const SizedBox(height: 10),
       TextField(controller: tournamentTitle, decoration: const InputDecoration(labelText: 'Tournament title', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      SizedBox(width: double.infinity, child: OutlinedButton.icon(
+        onPressed: busy ? null : _publishTournament,
+        icon: const Icon(Icons.publish),
+        label: Text(busy ? 'SAVING…' : 'PUBLISH TOURNAMENT TO PLAYERS'),
+      )),
       const SizedBox(height: 10),
       TextField(controller: matchId, decoration: const InputDecoration(labelText: 'Match ID', border: OutlineInputBorder())),
       const SizedBox(height: 10),
