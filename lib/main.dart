@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -20,7 +21,7 @@ const blue = Color(0xFF38BDF8);
 Future<User> _requireVerifiedOwner() async {
   final signedInUser = FirebaseAuth.instance.currentUser;
   if (signedInUser == null) throw StateError('Please sign in with the owner account.');
-  await signedInUser.reload();
+  await _withFirebaseTimeout(signedInUser.reload());
   final user = FirebaseAuth.instance.currentUser;
   if (user == null || user.email?.toLowerCase() != 'abhigyankumar899@gmail.com') {
     throw StateError('Sign in with the configured owner email: abhigyankumar899@gmail.com.');
@@ -28,7 +29,7 @@ Future<User> _requireVerifiedOwner() async {
   if (!user.emailVerified) {
     throw StateError('Owner email is not verified. Verify it, then sign out and sign in again.');
   }
-  await user.getIdToken(true);
+  await _withFirebaseTimeout(user.getIdToken(true));
   return user;
 }
 
@@ -370,14 +371,14 @@ class _OwnerAnnouncementsPageState extends State<OwnerAnnouncementsPage> {
     setState(() => publishing = true);
     try {
       final user = await _requireVerifiedOwner();
-      await FirebaseFirestore.instance.collection('announcements').add({
+      await _withFirebaseTimeout(FirebaseFirestore.instance.collection('announcements').add({
         'title': title,
         'message': message,
         'published': true,
         'authorUid': user.uid,
         'authorEmail': user.email,
         'createdAt': FieldValue.serverTimestamp(),
-      });
+      }));
       if (!mounted) return;
       titleController.clear();
       messageController.clear();
@@ -387,15 +388,17 @@ class _OwnerAnnouncementsPageState extends State<OwnerAnnouncementsPage> {
     } on FirebaseException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Publish failed: ${e.message ?? e.code}. Firestore rules deploy check karo.')),
+          SnackBar(content: Text('Publish failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}')),
         );
       }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Announcement publish nahi ho saka. Dobara try karo.')),
-        );
-      }
+    } on TimeoutException {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Firebase response nahi aaya (20 sec). Internet, Firebase project aur Firestore rules check karo.')),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Announcement publish nahi hua: $e')),
+      );
     } finally {
       if (mounted) setState(() => publishing = false);
     }
@@ -913,16 +916,18 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     setState(() { busy = true; message = null; });
     try {
       await _requireVerifiedOwner();
-      await tournaments.doc(id).set({
+      await _withFirebaseTimeout(tournaments.doc(id).set({
         'title': title,
         'game': 'BATTLE ROYALE',
         'status': 'open',
         'updatedAt': FieldValue.serverTimestamp(),
         'publishedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true)));
       if (mounted) setState(() => message = 'Tournament player list ke liye publish ho gaya.');
     } on FirebaseException catch (e) {
       if (mounted) setState(() => message = 'Publish failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
+    } on TimeoutException {
+      if (mounted) setState(() => message = 'Firebase 20 seconds mein reply nahi kar raha. Internet, project config aur Firestore rules check karo.');
     } catch (e) {
       if (mounted) setState(() => message = 'Publish failed: $e');
     } finally {
@@ -939,18 +944,22 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     setState(() { busy = true; message = null; });
     try {
       await _requireVerifiedOwner();
-      await tournaments.doc(id).set({
+      await _withFirebaseTimeout(tournaments.doc(id).set({
         'title': tournamentTitle.text.trim().isEmpty ? id : tournamentTitle.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-      await tournaments.doc(id).collection('matchDetails').doc('credentials').set({
+      }, SetOptions(merge: true)));
+      await _withFirebaseTimeout(tournaments.doc(id).collection('matchDetails').doc('credentials').set({
         'matchId': matchId.text.trim(),
         'password': matchPassword.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      }));
       if (mounted) setState(() => message = 'Match details securely saved for this tournament.');
     } on FirebaseException catch (e) {
       if (mounted) setState(() => message = 'Save failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
+    } on TimeoutException {
+      if (mounted) setState(() => message = 'Firebase 20 seconds mein reply nahi kar raha. Internet, project config aur Firestore rules check karo.');
+    } on TimeoutException {
+      if (mounted) setState(() => message = 'Firebase 20 seconds mein reply nahi kar raha. Internet, project config aur Firestore rules check karo.');
     } catch (e) {
       if (mounted) setState(() => message = 'Save failed: $e');
     } finally {
@@ -968,13 +977,13 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     setState(() { busy = true; message = null; });
     try {
       await _requireVerifiedOwner();
-      await tournaments.doc(tid).collection('results').doc(uid).set({
+      await _withFirebaseTimeout(tournaments.doc(tid).collection('results').doc(uid).set({
         'uid': uid,
         'prizeTitle': prizeTitle.text.trim(),
         'prizeAmount': prizeAmount.text.trim(),
         'payoutStatus': prizeStatus,
         'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      }, SetOptions(merge: true)));
       if (mounted) setState(() => message = 'Winner aur prize status saved.');
     } on FirebaseException catch (e) {
       if (mounted) setState(() => message = 'Save failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
