@@ -1,7 +1,13 @@
-import 'package:flutter/material.dart';\nimport 'package:firebase_core/firebase_core.dart';\nimport 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-void main() async {\n  WidgetsFlutterBinding.ensureInitialized();\n  await Firebase.initializeApp();\n  runApp(const VentaEsportsApp());\n}
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const VentaEsportsApp());
+}
 
 const bg = Color(0xFF080A12);
 const panel = Color(0xFF141827);
@@ -157,7 +163,8 @@ class HomePage extends StatelessWidget {
       const SizedBox(height: 24),
       Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF30205D), Color(0xFF121A35)]), borderRadius: BorderRadius.circular(22), border: Border.all(color: purple.withOpacity(.4))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('READY TO\nDOMINATE?', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.05)),
+          const Text('READY TO
+DOMINATE?', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, height: 1.05)),
           const SizedBox(height: 10), const Text('Join tournaments. Climb the leaderboard.', style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 18), FilledButton.icon(onPressed: () {}, icon: const Icon(Icons.sports_esports), label: const Text('EXPLORE TOURNAMENTS')),
         ])),
