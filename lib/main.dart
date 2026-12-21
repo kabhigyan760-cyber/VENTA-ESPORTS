@@ -441,13 +441,19 @@ class PlayerAnnouncementsFeed extends StatelessWidget {
       const SizedBox(height: 10),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('announcements')
-          .where('published', isEqualTo: true)
-          .orderBy('createdAt', descending: true).limit(5).snapshots(),
+          .where('published', isEqualTo: true).limit(50).snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) return const Text('Updates abhi load nahi ho paaye.', style: TextStyle(color: Colors.white54));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
           if (snapshot.data!.docs.isEmpty) return const Text('Abhi koi naya update nahi hai.', style: TextStyle(color: Colors.white54));
-          return Column(children: snapshot.data!.docs.map((doc) {
+          final docs = [...snapshot.data!.docs];
+          docs.sort((a, b) {
+            final aTime = a.data()['createdAt'];
+            final bTime = b.data()['createdAt'];
+            if (aTime is Timestamp && bTime is Timestamp) return bTime.compareTo(aTime);
+            return 0;
+          });
+          return Column(children: docs.take(5).map((doc) {
             final data = doc.data();
             return Container(
               width: double.infinity,
