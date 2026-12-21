@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';\nimport 'package:firebase_core/firebase_core.dart';\nimport 'package:firebase_auth/firebase_auth.dart';
 
-void main() => runApp(const VentaEsportsApp());
+void main() async {\n  WidgetsFlutterBinding.ensureInitialized();\n  await Firebase.initializeApp();\n  runApp(const VentaEsportsApp());\n}
 
 const bg = Color(0xFF080A12);
 const panel = Color(0xFF141827);
