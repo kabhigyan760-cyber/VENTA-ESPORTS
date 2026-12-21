@@ -38,7 +38,6 @@ jobs:
           cp "$RUNNER_TEMP/google-services.json" android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           app = Path("android/app/build.gradle.kts")
           settings = Path("android/settings.gradle.kts")
@@ -53,6 +52,15 @@ jobs:
               'applicationId = "com.venta.ventaesports"',
               'applicationId = "Com.venta.ventaesports"'
           )
+
+          if "minSdk = flutter.minSdkVersion" not in a:
+              raise SystemExit("Expected Flutter minSdk setting was not found")
+          a = a.replace("minSdk = flutter.minSdkVersion", "minSdk = 23", 1)
+
+          if "ndkVersion = flutter.ndkVersion" not in a:
+              raise SystemExit("Expected Flutter NDK setting was not found")
+          a = a.replace('ndkVersion = flutter.ndkVersion', 'ndkVersion = "27.0.12077973"', 1)
+
           kotlin_plugin = 'id("org.jetbrains.kotlin.android")'
           kotlin_lines = [line for line in s.splitlines() if kotlin_plugin in line]
           if not kotlin_lines:
@@ -81,6 +89,7 @@ jobs:
               raise SystemExit("Kotlin plugin declaration was not added to settings Gradle file")
           if 'id("com.google.gms.google-services")' not in s:
               raise SystemExit("Google Services plugin version was not added to settings Gradle file")
+
           app.write_text(a)
           settings.write_text(s)
           PY
