@@ -583,17 +583,57 @@ class TournamentPage extends StatelessWidget {
     const SizedBox(height: 8),
     const Text('Find your next competition', style: TextStyle(color: Colors.white60)),
     const SizedBox(height: 20),
-    Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('BATTLE ROYALE', style: TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
-      const SizedBox(height: 10),
-      const Text('Venta Weekly Showdown', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-      const SizedBox(height: 6),
-      const Text('Free Entry • Open for registration', style: TextStyle(color: Colors.white60)),
-      const SizedBox(height: 14),
-      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _register(context, 'weekly_showdown', 'Venta Weekly Showdown'), icon: const Icon(Icons.sports_esports), label: const Text('REGISTER FREE'))),
-    ])),
-    const SizedBox(height: 12),
-    const TournamentCard(game: 'SQUAD ARENA', title: 'Squad Clash Cup', fee: 'Coming Soon', prize: 'Registration not open', tag: 'SOON'),
+    const Text('Available Tournaments', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('tournaments').snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('Tournament list load nahi hui. Firestore read rules check karo.', style: TextStyle(color: Colors.orangeAccent));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final docs = [...snapshot.data!.docs];
+        docs.sort((a, b) {
+          final at = a.data()['updatedAt'];
+          final bt = b.data()['updatedAt'];
+          final ad = at is Timestamp ? at : Timestamp(0, 0);
+          final bd = bt is Timestamp ? bt : Timestamp(0, 0);
+          return bd.compareTo(ad);
+        });
+        if (docs.isEmpty) return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
+          child: const Text('Abhi owner ne koi tournament publish nahi kiya hai.', style: TextStyle(color: Colors.white60)),
+        );
+        return Column(children: docs.map((doc) {
+          final d = doc.data();
+          final title = d['title'] as String? ?? doc.id;
+          final game = d['game'] as String? ?? 'ESPORTS';
+          final status = d['status'] as String? ?? 'OPEN';
+          final isOpen = status.toLowerCase() == 'open';
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Text(game.toUpperCase(), style: const TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
+                const Spacer(),
+                Text(status.toUpperCase(), style: TextStyle(color: isOpen ? Colors.greenAccent : Colors.orangeAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+              ]),
+              const SizedBox(height: 10),
+              Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Text('Tournament ID: ${doc.id}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              const SizedBox(height: 12),
+              SizedBox(width: double.infinity, child: FilledButton.icon(
+                onPressed: isOpen ? () => _register(context, doc.id, title) : null,
+                icon: const Icon(Icons.sports_esports),
+                label: Text(isOpen ? 'REGISTER FREE' : 'REGISTRATION CLOSED'),
+              )),
+            ]),
+          );
+        }).toList());
+      },
+    ),
     const SizedBox(height: 22),
     const Text('My Registrations', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
     const SizedBox(height: 10),
