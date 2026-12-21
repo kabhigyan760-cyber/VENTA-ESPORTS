@@ -20,9 +20,96 @@ class VentaEsportsApp extends StatelessWidget {
         colorScheme: const ColorScheme.dark(primary: purple, secondary: blue),
         cardColor: panel,
       ),
-      home: const MainShell(),
+      home: const AuthGate(),
     );
   }
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder<User?>(
+    stream: FirebaseAuth.instance.authStateChanges(),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      return snapshot.data == null ? const AuthPage() : const MainShell();
+    },
+  );
+}
+
+class AuthPage extends StatefulWidget {
+  const AuthPage({super.key});
+  @override
+  State<AuthPage> createState() => _AuthPageState();
+}
+
+class _AuthPageState extends State<AuthPage> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool signup = false, busy = false, obscure = true;
+  String? error;
+
+  Future<void> submit() async {
+    final e = email.text.trim();
+    final p = password.text;
+    if (e.isEmpty || !e.contains('@') || p.length < 6) {
+      setState(() => error = 'Valid email aur kam se kam 6-character password daalo.');
+      return;
+    }
+    setState(() { busy = true; error = null; });
+    try {
+      if (signup) {
+        await FirebaseAuth.instance.createUserWithEmailAndPassword(email: e, password: p);
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(email: e, password: p);
+      }
+    } on FirebaseAuthException catch (ex) {
+      setState(() => error = switch (ex.code) {
+        'email-already-in-use' => 'Is email se account pehle se bana hai. Sign in karo.',
+        'invalid-email' => 'Email address sahi nahi hai.',
+        'weak-password' => 'Password aur strong rakho.',
+        'user-not-found' || 'wrong-password' || 'invalid-credential' => 'Email ya password galat hai.',
+        'network-request-failed' => 'Internet connection check karo.',
+        'too-many-requests' => 'Bahut attempts hue. Thodi der baad try karo.',
+        _ => ex.message ?? 'Authentication failed. Dobara try karo.',
+      });
+    } catch (_) {
+      setState(() => error = 'Login nahi ho saka. Firebase setup aur internet check karo.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  void dispose() { email.dispose(); password.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Icon(Icons.bolt, size: 66, color: purple),
+          const SizedBox(height: 10),
+          const Text('VENTA ESPORTS', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2)),
+          const SizedBox(height: 8),
+          Text(signup ? 'Create your player account' : 'Sign in to continue', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60)),
+          const SizedBox(height: 28),
+          TextField(controller: email, keyboardType: TextInputType.emailAddress, autocorrect: false, decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.email_outlined), border: OutlineInputBorder())),
+          const SizedBox(height: 14),
+          TextField(controller: password, obscureText: obscure, decoration: InputDecoration(labelText: 'Password (6+ characters)', prefixIcon: const Icon(Icons.lock_outline), border: const OutlineInputBorder(), suffixIcon: IconButton(icon: Icon(obscure ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => obscure = !obscure)))),
+          if (error != null) ...[const SizedBox(height: 12), Text(error!, style: const TextStyle(color: Colors.redAccent), textAlign: TextAlign.center)],
+          const SizedBox(height: 20),
+          FilledButton(onPressed: busy ? null : submit, child: Padding(padding: const EdgeInsets.all(14), child: Text(busy ? 'Please wait…' : signup ? 'CREATE ACCOUNT' : 'SIGN IN'))),
+          TextButton(onPressed: busy ? null : () => setState(() { signup = !signup; error = null; }), child: Text(signup ? 'Already registered? Sign in' : 'New player? Create account')),
+          const SizedBox(height: 10),
+          const Text('Use a valid email. Password must be at least 6 characters.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 11)),
+        ],
+      )),
+    ))),
+  );
 }
 
 class MainShell extends StatefulWidget {
@@ -112,5 +199,5 @@ class WalletPage extends StatelessWidget {
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [const Text('Player Profile', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)), const SizedBox(height: 22), const CircleAvatar(radius: 38, backgroundColor: panel, child: Icon(Icons.person, size: 40, color: blue)), const SizedBox(height: 12), const Center(child: Text('Guest Player', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))), const Center(child: Text('Firebase login will be connected next', style: TextStyle(color: Colors.white54, fontSize: 12))), const SizedBox(height: 24), const Card(child: ListTile(leading: Icon(Icons.login), title: Text('Sign In / Create Account'), subtitle: Text('Authentication UI coming in next milestone'))), const Card(child: ListTile(leading: Icon(Icons.badge_outlined), title: Text('Game UID'), subtitle: Text('Not set')))]);
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [const Text('Player Profile', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)), const SizedBox(height: 22), const CircleAvatar(radius: 38, backgroundColor: panel, child: Icon(Icons.person, size: 40, color: blue)), const SizedBox(height: 12), Center(child: Text(FirebaseAuth.instance.currentUser?.email ?? 'Player', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))), const Center(child: Text('Signed in with Firebase', style: TextStyle(color: Colors.white54, fontSize: 12))), const SizedBox(height: 24), const Card(child: ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Account Status'), subtitle: Text('Email / Password authentication'))), const Card(child: ListTile(leading: Icon(Icons.badge_outlined), title: Text('Game UID'), subtitle: Text('Not set'))), const SizedBox(height: 12), FilledButton.icon(onPressed: () async { await FirebaseAuth.instance.signOut(); }, icon: const Icon(Icons.logout), label: const Text('SIGN OUT')))]);
 }
