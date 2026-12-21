@@ -5,6 +5,7 @@ Flutter esports tournament app.
 ## Implemented in code
 - Firebase email/password sign-in and account creation
 - Auth state gate and sign-out
+- Player profile with Game UID saved under the signed-in user's Firestore profile
 - Free tournament registration stored in Cloud Firestore
 - Duplicate registration prevention per player/tournament
 - Live wallet balance display from Firestore (paise integer)
@@ -14,7 +15,7 @@ Flutter esports tournament app.
 ## Firebase setup
 1. In Firebase Console, enable Authentication > Email/Password.
 2. Create the Firestore database.
-3. Publish the repository's `firestore.rules` in Firestore > Rules. Until these rules are published, Firestore actions may be denied.
+3. Publish the latest repository `firestore.rules` in Firestore > Rules (including the player profile rule). Until these rules are published, Firestore actions may be denied.
 4. Add the Android app using the exact application ID configured in `android/app/build.gradle`; the Firebase Android app package name and `google-services.json` must match exactly.
 5. From a complete Flutter project checkout, run `flutter pub get`, then `flutter run`.
 
