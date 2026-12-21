@@ -260,47 +260,107 @@ class TournamentPage extends StatelessWidget {
 class WalletPage extends StatelessWidget {
   const WalletPage({super.key});
 
+  String _inr(int paise) {
+    final rupees = paise.abs() ~/ 100;
+    final cents = (paise.abs() % 100).toString().padLeft(2, '0');
+    return '₹$rupees.$cents';
+  }
+
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final wallet = FirebaseFirestore.instance.collection('users').doc(uid).collection('wallet').doc('summary');
     final transactions = FirebaseFirestore.instance.collection('users').doc(uid).collection('transactions').orderBy('createdAt', descending: true).limit(20);
     return ListView(padding: const EdgeInsets.all(20), children: [
-      const Text('Wallet', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+      const Text('My Wallet', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 6),
+      const Text('Your balance is maintained in Indian Rupees (INR).', style: TextStyle(color: Colors.white60)),
       const SizedBox(height: 18),
       StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: wallet.snapshots(),
         builder: (context, snapshot) {
           final data = snapshot.data?.data();
           final paise = (data?['balancePaise'] as num?)?.toInt() ?? 0;
-          return Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF30205D), Color(0xFF121A35)]), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('AVAILABLE BALANCE', style: TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1)),
-            const SizedBox(height: 10),
-            Text('₹${(paise / 100).toStringAsFixed(2)}', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            const Text('Live wallet balance • Top-ups are disabled until payment gateway setup.', style: TextStyle(color: Colors.white60, fontSize: 11)),
-            if (snapshot.hasError) const Text('Could not load wallet. Check Firestore rules.', style: TextStyle(color: Colors.redAccent)),
-          ]);
+          return Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF39216F), Color(0xFF121A35)]),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: purple.withOpacity(.35)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.account_balance_wallet_outlined, color: Colors.white70, size: 19),
+                const SizedBox(width: 8),
+                const Text('AVAILABLE BALANCE', style: TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1.2)),
+                const Spacer(),
+                const Text('INR', style: TextStyle(color: blue, fontSize: 11, fontWeight: FontWeight.bold)),
+              ]),
+              const SizedBox(height: 12),
+              Text(_inr(paise), style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, letterSpacing: .3)),
+              const SizedBox(height: 8),
+              const Text('1 rupee = 100 paise • Secure server-managed balance', style: TextStyle(color: Colors.white60, fontSize: 11)),
+              if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData)
+                const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+              if (snapshot.hasError)
+                const Padding(padding: EdgeInsets.only(top: 8), child: Text('Wallet load nahi hua. Firestore rules check karo.', style: TextStyle(color: Colors.redAccent))),
+            ]),
+          );
         },
       ),
-      const SizedBox(height: 22),
-      const Text('Transaction History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 14),
+      Row(children: [
+        Expanded(child: OutlinedButton.icon(
+          onPressed: null,
+          icon: const Icon(Icons.add_circle_outline),
+          label: const Text('ADD MONEY'),
+          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+        )),
+        const SizedBox(width: 12),
+        Expanded(child: OutlinedButton.icon(
+          onPressed: null,
+          icon: const Icon(Icons.account_balance_outlined),
+          label: const Text('WITHDRAW'),
+          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+        )),
+      ]),
+      const SizedBox(height: 10),
+      const Text('Deposits and withdrawals are not active yet. They will remain disabled until the required adult-managed account, legal checks and secure payment backend are in place.', style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.4)),
+      const SizedBox(height: 24),
+      const Row(children: [
+        Text('Transaction History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        Spacer(),
+        Text('LATEST 20', style: TextStyle(color: blue, fontSize: 10, letterSpacing: 1)),
+      ]),
       const SizedBox(height: 10),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: transactions.snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) return const Text('Transaction history unavailable. Check Firestore rules.', style: TextStyle(color: Colors.white54));
           if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          if (snapshot.data!.docs.isEmpty) return const Text('No transactions yet.', style: TextStyle(color: Colors.white54));
+          if (snapshot.data!.docs.isEmpty) return Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white10)),
+            child: const Column(children: [
+              Icon(Icons.receipt_long_outlined, size: 30, color: Colors.white38),
+              SizedBox(height: 8),
+              Text('No transactions yet', style: TextStyle(fontWeight: FontWeight.bold)),
+              SizedBox(height: 4),
+              Text('Your wallet activity will appear here.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+            ]),
+          );
           return Column(children: snapshot.data!.docs.map((doc) {
             final d = doc.data();
-            final amount = ((d['amountPaise'] as num?)?.toInt() ?? 0) / 100;
+            final amountPaise = (d['amountPaise'] as num?)?.toInt() ?? 0;
             final credit = d['type'] == 'credit';
             return Card(color: panel, child: ListTile(
-              leading: Icon(credit ? Icons.add_circle : Icons.remove_circle, color: credit ? Colors.greenAccent : Colors.orangeAccent),
+              leading: CircleAvatar(
+                backgroundColor: (credit ? Colors.greenAccent : Colors.orangeAccent).withOpacity(.12),
+                child: Icon(credit ? Icons.south_west : Icons.north_east, color: credit ? Colors.greenAccent : Colors.orangeAccent),
+              ),
               title: Text((d['description'] as String?) ?? 'Wallet transaction'),
               subtitle: Text((d['status'] as String?) ?? 'Recorded'),
-              trailing: Text('${credit ? '+' : '-'}₹${amount.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+              trailing: Text('${credit ? '+' : '-'}${_inr(amountPaise)}', style: TextStyle(fontWeight: FontWeight.bold, color: credit ? Colors.greenAccent : Colors.orangeAccent)),
             ));
           }).toList());
         },
