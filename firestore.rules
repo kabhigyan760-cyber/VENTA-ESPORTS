@@ -32,8 +32,12 @@ service cloud.firestore {
     }
 
     match /registrations/{registrationId} {
-      // Owners need directory access for Player Management and Analytics.
-      allow read: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+      // Owners can view the directory. Players can read their own records.
+      // A player may also read a missing document during the duplicate-registration check.
+      allow get: if isOwner()
+        || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
+      allow list: if isOwner()
+        || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'uid', 'email', 'tournamentId', 'tournamentTitle',
