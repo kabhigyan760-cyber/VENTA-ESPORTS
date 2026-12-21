@@ -58,7 +58,7 @@ jobs:
           if not kotlin_lines:
               s = s.replace(
                   'plugins {',
-                  'plugins {\\n    id("org.jetbrains.kotlin.android") version "2.1.0" apply false',
+                  'plugins {\n    id("org.jetbrains.kotlin.android") version "2.1.0" apply false',
                   1
               )
           else:
@@ -67,12 +67,12 @@ jobs:
                   if kotlin_plugin in line and "version" not in line:
                       line = line.rstrip() + ' version "2.1.0" apply false'
                   updated.append(line)
-              s = "\\n".join(updated) + "\\n"
+              s = "\n".join(updated) + "\n"
 
           if 'id("com.google.gms.google-services")' not in s:
               s = s.replace(
                   'plugins {',
-                  'plugins {\\n    id("com.google.gms.google-services") version "4.4.2" apply false',
+                  'plugins {\n    id("com.google.gms.google-services") version "4.4.2" apply false',
                   1
               )
           if 'id("com.google.gms.google-services")' not in a:
