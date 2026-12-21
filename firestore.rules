@@ -5,13 +5,34 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isOwner() {
+      return signedIn()
+        && request.auth.token.email == 'abhigyankumar899@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isRegistered(tournamentId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/registrations/$(request.auth.uid + '_' + tournamentId));
+    }
+
     match /tournaments/{tournamentId} {
       allow read: if true;
-      allow write: if false;
+      allow create, update, delete: if isOwner();
+
+      match /matchDetails/{detailsId} {
+        allow read: if isOwner() || isRegistered(tournamentId);
+        allow create, update, delete: if isOwner();
+      }
+
+      match /results/{resultId} {
+        allow read: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+        allow create, update, delete: if isOwner();
+      }
     }
 
     match /registrations/{registrationId} {
-      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'uid', 'email', 'tournamentId', 'tournamentTitle',
