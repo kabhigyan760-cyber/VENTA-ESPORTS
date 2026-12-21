@@ -322,21 +322,150 @@ class OwnerWalletPage extends StatelessWidget {
   ]);
 }
 
-class OwnerAnnouncementsPage extends StatelessWidget {
+class OwnerAnnouncementsPage extends StatefulWidget {
   const OwnerAnnouncementsPage({super.key});
+  @override
+  State<OwnerAnnouncementsPage> createState() => _OwnerAnnouncementsPageState();
+}
+
+class _OwnerAnnouncementsPageState extends State<OwnerAnnouncementsPage> {
+  final titleController = TextEditingController();
+  final messageController = TextEditingController();
+  bool publishing = false;
+
+  @override
+  void dispose() {
+    titleController.dispose();
+    messageController.dispose();
+    super.dispose();
+  }
+
+  Future<void> publish() async {
+    final title = titleController.text.trim();
+    final message = messageController.text.trim();
+    if (title.length < 3 || title.length > 80 || message.isEmpty || message.length > 1000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Title 3–80 characters aur message 1–1000 characters ka hona chahiye.')),
+      );
+      return;
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.email?.toLowerCase() != 'abhigyankumar899@gmail.com' || !user.emailVerified) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Verified owner account se sign in karo.')),
+      );
+      return;
+    }
+    setState(() => publishing = true);
+    try {
+      await FirebaseFirestore.instance.collection('announcements').add({
+        'title': title,
+        'message': message,
+        'published': true,
+        'authorUid': user.uid,
+        'authorEmail': user.email,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      titleController.clear();
+      messageController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Announcement players ke Updates feed mein publish ho gaya.')),
+      );
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Publish failed: ${e.message ?? e.code}. Firestore rules deploy check karo.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Announcement publish nahi ho saka. Dobara try karo.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => publishing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(18), children: [
     const Text('Announcements', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
-    const SizedBox(height: 5), const Text('Prepare updates for players', style: TextStyle(color: Colors.white60)),
+    const SizedBox(height: 5),
+    const Text('Publish updates to the player app feed', style: TextStyle(color: Colors.white60)),
     const SizedBox(height: 16),
-    const TextField(enabled: false, decoration: InputDecoration(labelText: 'Announcement title', border: OutlineInputBorder())),
+    TextField(controller: titleController, maxLength: 80, textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(labelText: 'Announcement title', border: OutlineInputBorder())),
     const SizedBox(height: 12),
-    const TextField(enabled: false, maxLines: 4, decoration: InputDecoration(labelText: 'Message', border: OutlineInputBorder())),
+    TextField(controller: messageController, maxLength: 1000, minLines: 4, maxLines: 6,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(labelText: 'Message', alignLabelWithHint: true, border: OutlineInputBorder())),
     const SizedBox(height: 12),
-    const FilledButton(onPressed: null, child: Text('PUBLISH ANNOUNCEMENT')),
-    const SizedBox(height: 12),
-    const Text('Publishing is paused until announcement Firestore rules and a trusted notification delivery service are configured. This screen does not claim to send notifications.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+    SizedBox(width: double.infinity, child: FilledButton(
+      onPressed: publishing ? null : publish,
+      child: Text(publishing ? 'PUBLISHING…' : 'PUBLISH ANNOUNCEMENT'),
+    )),
+    const SizedBox(height: 10),
+    const Text('Published updates appear in the player Home feed. This is an in-app feed; push notifications are not enabled.',
+      style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+    const SizedBox(height: 22),
+    const Text('Published announcements', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('announcements').orderBy('createdAt', descending: true).limit(50).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('Announcements load nahi hue. Firestore rules deploy check karo.', style: TextStyle(color: Colors.orangeAccent));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (snapshot.data!.docs.isEmpty) return const Text('Abhi koi announcement publish nahi hua.', style: TextStyle(color: Colors.white60));
+        return Column(children: snapshot.data!.docs.map((doc) {
+          final data = doc.data();
+          return Card(color: panel, child: ListTile(
+            leading: const Icon(Icons.campaign_outlined, color: blue),
+            title: Text((data['title'] as String?) ?? 'Announcement'),
+            subtitle: Text((data['message'] as String?) ?? ''),
+          ));
+        }).toList());
+      },
+    ),
   ]);
+}
+
+class PlayerAnnouncementsFeed extends StatelessWidget {
+  const PlayerAnnouncementsFeed({super.key});
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('Latest Updates', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('announcements')
+          .where('published', isEqualTo: true)
+          .orderBy('createdAt', descending: true).limit(5).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('Updates abhi load nahi ho paaye.', style: TextStyle(color: Colors.white54));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          if (snapshot.data!.docs.isEmpty) return const Text('Abhi koi naya update nahi hai.', style: TextStyle(color: Colors.white54));
+          return Column(children: snapshot.data!.docs.map((doc) {
+            final data = doc.data();
+            return Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 9),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: purple.withOpacity(.22))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [const Icon(Icons.campaign, color: purple, size: 18), const SizedBox(width: 8),
+                  Expanded(child: Text((data['title'] as String?) ?? 'Announcement', style: const TextStyle(fontWeight: FontWeight.bold))) ]),
+                const SizedBox(height: 7),
+                Text((data['message'] as String?) ?? '', style: const TextStyle(color: Colors.white70, height: 1.35)),
+              ]),
+            );
+          }).toList());
+        },
+      ),
+    ],
+  );
 }
 
 class OwnerAnalyticsPage extends StatelessWidget {
@@ -390,6 +519,8 @@ class HomePage extends StatelessWidget {
       Row(children: [const Text('Your Overview', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const Spacer(), Text('DEMO DATA', style: TextStyle(fontSize: 10, color: blue))]),
       const SizedBox(height: 12),
       Row(children: [Expanded(child: _stat('Wallet Balance', '₹0.00', Icons.wallet, purple)), const SizedBox(width: 12), Expanded(child: _stat('Matches Played', '0', Icons.sports_esports, blue))]),
+      const SizedBox(height: 24),
+      const PlayerAnnouncementsFeed(),
       const SizedBox(height: 24),
       const Text('Featured Tournaments', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 12),
