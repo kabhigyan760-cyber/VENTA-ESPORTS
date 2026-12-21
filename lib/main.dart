@@ -288,8 +288,84 @@ class WalletPage extends StatelessWidget {
   }
 }
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [const Text('Player Profile', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)), const SizedBox(height: 22), const CircleAvatar(radius: 38, backgroundColor: panel, child: Icon(Icons.person, size: 40, color: blue)), const SizedBox(height: 12), Center(child: Text(FirebaseAuth.instance.currentUser?.email ?? 'Player', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))), const Center(child: Text('Signed in with Firebase', style: TextStyle(color: Colors.white54, fontSize: 12))), const SizedBox(height: 24), const Card(child: ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Account Status'), subtitle: Text('Email / Password authentication'))), const Card(child: ListTile(leading: Icon(Icons.badge_outlined), title: Text('Game UID'), subtitle: Text('Not set'))), const SizedBox(height: 12), FilledButton.icon(onPressed: () async { await FirebaseAuth.instance.signOut(); }, icon: const Icon(Icons.logout), label: const Text('SIGN OUT')))]);
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  final gameUid = TextEditingController();
+  bool loading = true, saving = false;
+  String? savedUid, message;
+
+  DocumentReference<Map<String, dynamic>> get profileRef => FirebaseFirestore.instance
+      .collection('users').doc(FirebaseAuth.instance.currentUser!.uid)
+      .collection('profile').doc('public');
+
+  @override
+  void initState() {
+    super.initState();
+    loadProfile();
+  }
+
+  Future<void> loadProfile() async {
+    try {
+      final doc = await profileRef.get();
+      savedUid = doc.data()?['gameUid'] as String?;
+      gameUid.text = savedUid ?? '';
+    } catch (_) {
+      message = 'Profile load nahi hua. Firestore rules publish check karo.';
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> saveGameUid() async {
+    final value = gameUid.text.trim();
+    if (value.length < 3 || value.length > 40) {
+      setState(() => message = 'Game UID 3 se 40 characters ka hona chahiye.');
+      return;
+    }
+    setState(() { saving = true; message = null; });
+    try {
+      await profileRef.set({
+        'gameUid': value,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) setState(() { savedUid = value; message = 'Game UID saved.'; });
+    } on FirebaseException catch (e) {
+      if (mounted) setState(() => message = 'Save failed: ${e.message ?? e.code}');
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    gameUid.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [
+    const Text('Player Profile', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 22),
+    const CircleAvatar(radius: 38, backgroundColor: panel, child: Icon(Icons.person, size: 40, color: blue)),
+    const SizedBox(height: 12),
+    Center(child: Text(FirebaseAuth.instance.currentUser?.email ?? 'Player', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+    const Center(child: Text('Signed in with Firebase', style: TextStyle(color: Colors.white54, fontSize: 12))),
+    const SizedBox(height: 24),
+    const Card(child: ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Account Status'), subtitle: Text('Email / Password authentication'))),
+    const SizedBox(height: 14),
+    const Text('Game Profile', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    TextField(controller: gameUid, enabled: !loading && !saving, maxLength: 40, decoration: const InputDecoration(labelText: 'Game UID / Player ID', hintText: 'Enter your in-game ID', border: OutlineInputBorder(), prefixIcon: Icon(Icons.badge_outlined))),
+    const SizedBox(height: 8),
+    FilledButton.icon(onPressed: loading || saving ? null : saveGameUid, icon: const Icon(Icons.save_outlined), label: Text(saving ? 'SAVING…' : 'SAVE GAME UID')),
+    if (message != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(message!, style: TextStyle(color: message == 'Game UID saved.' ? Colors.greenAccent : Colors.orangeAccent))),
+    if (savedUid != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Saved UID: $savedUid', style: const TextStyle(color: Colors.white60))),
+    const SizedBox(height: 22),
+    FilledButton.icon(onPressed: () async { await FirebaseAuth.instance.signOut(); }, icon: const Icon(Icons.logout), label: const Text('SIGN OUT')),
+  ]);
 }
