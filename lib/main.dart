@@ -16,6 +16,10 @@ const panel = Color(0xFF141827);
 const purple = Color(0xFF8B5CF6);
 const blue = Color(0xFF38BDF8);
 
+// Stop the UI from remaining in a permanent saving state when Firebase cannot respond.
+Future<T> _withFirebaseTimeout<T>(Future<T> operation) =>
+    operation.timeout(const Duration(seconds: 20));
+
 // Refresh Firebase's ID token before owner writes so the email_verified
 // claim used by Firestore Security Rules is current.
 Future<User> _requireVerifiedOwner() async {
@@ -958,8 +962,6 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       if (mounted) setState(() => message = 'Save failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
     } on TimeoutException {
       if (mounted) setState(() => message = 'Firebase 20 seconds mein reply nahi kar raha. Internet, project config aur Firestore rules check karo.');
-    } on TimeoutException {
-      if (mounted) setState(() => message = 'Firebase 20 seconds mein reply nahi kar raha. Internet, project config aur Firestore rules check karo.');
     } catch (e) {
       if (mounted) setState(() => message = 'Save failed: $e');
     } finally {
@@ -987,6 +989,8 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       if (mounted) setState(() => message = 'Winner aur prize status saved.');
     } on FirebaseException catch (e) {
       if (mounted) setState(() => message = 'Save failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
+    } on TimeoutException {
+      if (mounted) setState(() => message = 'Firebase 20 seconds mein reply nahi kar raha. Internet, project config aur Firestore rules check karo.');
     } catch (e) {
       if (mounted) setState(() => message = 'Save failed: $e');
     } finally {
