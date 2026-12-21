@@ -49,6 +49,16 @@ class VentaEsportsApp extends StatelessWidget {
         scaffoldBackgroundColor: bg,
         colorScheme: const ColorScheme.dark(primary: purple, secondary: blue),
         cardColor: panel,
+        appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF101321), foregroundColor: Colors.white, centerTitle: false),
+        cardTheme: CardThemeData(color: panel, elevation: 0, margin: const EdgeInsets.symmetric(vertical: 6), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Colors.white10))),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true, fillColor: panel,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white12)),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white12)),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: purple, width: 1.5)),
+        ),
+        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
       ),
       home: const AuthGate(),
     );
@@ -193,12 +203,8 @@ class OwnerShell extends StatefulWidget {
 class _OwnerShellState extends State<OwnerShell> {
   int selected = 0;
   static const pages = <Widget>[
-    OwnerOverviewPage(),
-    OwnerDashboardPage(),
-    OwnerPlayersPage(),
-    OwnerWalletPage(),
-    OwnerAnnouncementsPage(),
-    OwnerAnalyticsPage(),
+    OwnerOverviewPage(), OwnerDashboardPage(), OwnerPlayersPage(),
+    OwnerWalletPage(), OwnerAnnouncementsPage(), OwnerAnalyticsPage(),
   ];
   static const labels = ['Overview', 'Tournaments', 'Players', 'Wallet', 'Updates', 'Analytics'];
   static const icons = [
@@ -208,35 +214,48 @@ class _OwnerShellState extends State<OwnerShell> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: bg,
     appBar: AppBar(
-      title: Row(children: [
-        const Icon(Icons.bolt, color: purple),
-        const SizedBox(width: 8),
-        const Text('VENTA ESPORTS'),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(color: purple.withOpacity(.18), borderRadius: BorderRadius.circular(8)),
-          child: const Text('OWNER', style: TextStyle(color: purple, fontSize: 10, fontWeight: FontWeight.w900)),
-        ),
-      ]),
+      elevation: 0,
       backgroundColor: const Color(0xFF101321),
+      titleSpacing: 18,
+      title: const Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('VENTA ESPORTS', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.1)),
+        Text('OWNER CONTROL CENTER', style: TextStyle(fontSize: 9, color: blue, letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+      ]),
       actions: [IconButton(
         tooltip: 'Sign out',
         onPressed: () => FirebaseAuth.instance.signOut(),
         icon: const Icon(Icons.logout),
       )],
     ),
-    body: SafeArea(child: IndexedStack(index: selected, children: pages)),
-    bottomNavigationBar: NavigationBar(
-      backgroundColor: const Color(0xFF101321),
-      indicatorColor: purple.withOpacity(.22),
-      selectedIndex: selected,
-      onDestinationSelected: (i) => setState(() => selected = i),
-      destinations: List.generate(labels.length, (i) => NavigationDestination(
-        icon: Icon(icons[i]), selectedIcon: Icon(icons[i], color: purple), label: labels[i],
-      )),
-    ),
+    body: SafeArea(child: Column(children: [
+      Container(
+        color: const Color(0xFF101321),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: List.generate(labels.length, (i) {
+            final active = selected == i;
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                selected: active,
+                showCheckmark: false,
+                avatar: Icon(icons[i], size: 17, color: active ? Colors.white : blue),
+                label: Text(labels[i]),
+                selectedColor: purple,
+                backgroundColor: panel,
+                side: BorderSide(color: active ? purple : Colors.white12),
+                labelStyle: TextStyle(color: active ? Colors.white : Colors.white70, fontWeight: active ? FontWeight.bold : FontWeight.w500),
+                onSelected: (_) => setState(() => selected = i),
+              ),
+            );
+          })),
+        ),
+      ),
+      Expanded(child: IndexedStack(index: selected, children: pages)),
+    ])),
   );
 }
 
