@@ -32,6 +32,7 @@ service cloud.firestore {
     }
 
     match /registrations/{registrationId} {
+      // Owners need directory access for Player Management and Analytics.
       allow read: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
