@@ -626,7 +626,12 @@ class TournamentPage extends StatelessWidget {
           final title = d['title'] as String? ?? doc.id;
           final game = d['game'] as String? ?? 'ESPORTS';
           final status = d['status'] as String? ?? 'OPEN';
-          final isOpen = status.toLowerCase() == 'open';
+          final startValue = d['scheduledStart'];
+          final startAt = startValue is Timestamp ? startValue.toDate().toLocal() : null;
+          final started = startAt == null || !DateTime.now().isBefore(startAt);
+          final isOpen = (d['registrationOpen'] as bool? ?? status.toLowerCase() == 'open');
+          final displayStatus = started ? 'LIVE' : startAt != null ? 'SCHEDULED' : status.toUpperCase();
+          final timeLabel = startAt == null ? 'Start time not set' : started ? 'Tournament is LIVE now' : 'Starts ${startAt.toString().substring(0, 16)}';
           return Container(
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(16),
@@ -635,12 +640,14 @@ class TournamentPage extends StatelessWidget {
               Row(children: [
                 Text(game.toUpperCase(), style: const TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
                 const Spacer(),
-                Text(status.toUpperCase(), style: TextStyle(color: isOpen ? Colors.greenAccent : Colors.orangeAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                Text(displayStatus, style: TextStyle(color: started ? Colors.greenAccent : Colors.orangeAccent, fontSize: 10, fontWeight: FontWeight.bold)),
               ]),
               const SizedBox(height: 10),
               Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text('Tournament ID: ${doc.id}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+              const SizedBox(height: 8),
+              Text(timeLabel, style: TextStyle(color: started ? Colors.greenAccent : blue, fontSize: 12, fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),
               SizedBox(width: double.infinity, child: FilledButton.icon(
                 onPressed: isOpen ? () => _register(context, doc.id, title) : null,
@@ -904,6 +911,8 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
   final prizeTitle = TextEditingController();
   final prizeAmount = TextEditingController();
   String prizeStatus = 'pending';
+  DateTime? scheduledStart;
+  bool registrationOpen = true;
   bool busy = false;
   String? message;
 
@@ -923,7 +932,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       await _withFirebaseTimeout(tournaments.doc(id).set({
         'title': title,
         'game': 'BATTLE ROYALE',
-        'status': 'open',
+        'status': scheduledStart != null && scheduledStart!.isAfter(DateTime.now()) ? 'scheduled' : 'open',
+        'registrationOpen': registrationOpen,
+        'scheduledStart': scheduledStart == null ? null : Timestamp.fromDate(scheduledStart!.toUtc()),
         'updatedAt': FieldValue.serverTimestamp(),
         'publishedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true)));
@@ -1032,6 +1043,19 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       const SizedBox(height: 18),
       Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.greenAccent.withOpacity(.35))), child: const Row(children: [Icon(Icons.verified_user, color: Colors.greenAccent), SizedBox(width: 10), Expanded(child: Text('Verified owner account', style: TextStyle(fontWeight: FontWeight.bold)))])),
       const SizedBox(height: 22),
+      const Text('Tournament Schedule & Registration', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(scheduledStart == null ? 'Start time: Not scheduled' : 'Starts: ${scheduledStart!.toLocal().toString().substring(0, 16)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, children: [
+          OutlinedButton.icon(onPressed: busy ? null : () async { final now = DateTime.now(); final picked = await showDatePicker(context: context, initialDate: scheduledStart ?? now, firstDate: now.subtract(const Duration(days: 1)), lastDate: now.add(const Duration(days: 365))); if (picked != null && mounted) setState(() { final old = scheduledStart ?? now.add(const Duration(hours: 1)); scheduledStart = DateTime(picked.year, picked.month, picked.day, old.hour, old.minute); }); }, icon: const Icon(Icons.calendar_month), label: const Text('Choose date')),
+          OutlinedButton.icon(onPressed: busy ? null : () async { final picked = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(scheduledStart ?? DateTime.now().add(const Duration(hours: 1)))); if (picked != null && mounted) setState(() { final base = scheduledStart ?? DateTime.now(); scheduledStart = DateTime(base.year, base.month, base.day, picked.hour, picked.minute); }); }, icon: const Icon(Icons.schedule), label: const Text('Choose time')),
+        ]),
+        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Allow advance registration'), subtitle: const Text('Players can register before scheduled start'), value: registrationOpen, onChanged: busy ? null : (v) => setState(() => registrationOpen = v)),
+        const Text('Save & publish ke baad player app mein schedule/countdown dikhega. Start time par card LIVE show karega.', style: TextStyle(color: Colors.white60, fontSize: 11)),
+      ])),
+      const SizedBox(height: 18),
       const Text('Tournament & Match ID / Password', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       const SizedBox(height: 10),
       TextField(controller: tournamentId, decoration: const InputDecoration(labelText: 'Tournament ID (example: weekly_showdown)', border: OutlineInputBorder())),
