@@ -155,9 +155,15 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int selected = 0;
+
+  // Keep page instances alive when switching tabs. This avoids rebuilding
+  // page trees and restarting their Firestore streams on every navigation.
+  static const pages = <Widget>[
+    HomePage(), TournamentPage(), WalletPage(), ProfilePage(), PlayerUpdatesPage(),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[const HomePage(), const TournamentPage(), const WalletPage(), const ProfilePage(), const PlayerUpdatesPage()];
     final destinations = <NavigationDestination>[
       const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
       const NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'Tournaments'),
@@ -166,7 +172,7 @@ class _MainShellState extends State<MainShell> {
       const NavigationDestination(icon: Icon(Icons.campaign_outlined), selectedIcon: Icon(Icons.campaign), label: 'Updates'),
     ];
     return Scaffold(
-      body: SafeArea(child: pages[selected]),
+      body: SafeArea(child: IndexedStack(index: selected, children: pages)),
       bottomNavigationBar: NavigationBar(
         backgroundColor: const Color(0xFF101321),
         indicatorColor: purple.withOpacity(.22),
