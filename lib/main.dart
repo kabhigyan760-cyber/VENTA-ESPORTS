@@ -15,6 +15,23 @@ const panel = Color(0xFF141827);
 const purple = Color(0xFF8B5CF6);
 const blue = Color(0xFF38BDF8);
 
+// Refresh Firebase's ID token before owner writes so the email_verified
+// claim used by Firestore Security Rules is current.
+Future<User> _requireVerifiedOwner() async {
+  var user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw StateError('Please sign in with the owner account.');
+  await user.reload();
+  user = FirebaseAuth.instance.currentUser;
+  if (user == null || user.email?.toLowerCase() != 'abhigyankumar899@gmail.com') {
+    throw StateError('Sign in with the configured owner email: abhigyankumar899@gmail.com.');
+  }
+  if (!user.emailVerified) {
+    throw StateError('Owner email is not verified. Verify it, then sign out and sign in again.');
+  }
+  await user.getIdToken(true);
+  return user;
+}
+
 class VentaEsportsApp extends StatelessWidget {
   const VentaEsportsApp({super.key});
 
@@ -350,15 +367,9 @@ class _OwnerAnnouncementsPageState extends State<OwnerAnnouncementsPage> {
       );
       return;
     }
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.email?.toLowerCase() != 'abhigyankumar899@gmail.com' || !user.emailVerified) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Verified owner account se sign in karo.')),
-      );
-      return;
-    }
     setState(() => publishing = true);
     try {
+      final user = await _requireVerifiedOwner();
       await FirebaseFirestore.instance.collection('announcements').add({
         'title': title,
         'message': message,
@@ -901,6 +912,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     }
     setState(() { busy = true; message = null; });
     try {
+      await _requireVerifiedOwner();
       await tournaments.doc(id).set({
         'title': title,
         'game': 'BATTLE ROYALE',
@@ -910,7 +922,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       }, SetOptions(merge: true));
       if (mounted) setState(() => message = 'Tournament player list ke liye publish ho gaya.');
     } on FirebaseException catch (e) {
-      if (mounted) setState(() => message = 'Publish failed: ${e.message ?? e.code}. Owner email verify aur Firestore rules check karo.');
+      if (mounted) setState(() => message = 'Publish failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
+    } catch (e) {
+      if (mounted) setState(() => message = 'Publish failed: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -924,6 +938,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     }
     setState(() { busy = true; message = null; });
     try {
+      await _requireVerifiedOwner();
       await tournaments.doc(id).set({
         'title': tournamentTitle.text.trim().isEmpty ? id : tournamentTitle.text.trim(),
         'updatedAt': FieldValue.serverTimestamp(),
@@ -935,7 +950,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       });
       if (mounted) setState(() => message = 'Match details securely saved for this tournament.');
     } on FirebaseException catch (e) {
-      if (mounted) setState(() => message = 'Save failed: ${e.message ?? e.code}. Owner email verify karo aur Firestore rules publish karo.');
+      if (mounted) setState(() => message = 'Save failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
+    } catch (e) {
+      if (mounted) setState(() => message = 'Save failed: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -950,6 +967,7 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
     }
     setState(() { busy = true; message = null; });
     try {
+      await _requireVerifiedOwner();
       await tournaments.doc(tid).collection('results').doc(uid).set({
         'uid': uid,
         'prizeTitle': prizeTitle.text.trim(),
@@ -959,7 +977,9 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       }, SetOptions(merge: true));
       if (mounted) setState(() => message = 'Winner aur prize status saved.');
     } on FirebaseException catch (e) {
-      if (mounted) setState(() => message = 'Save failed: ${e.message ?? e.code}. Firestore rules publish check karo.');
+      if (mounted) setState(() => message = 'Save failed [${e.code}]: ${e.message ?? 'Firestore rejected the request'}. Check deployed rules and owner verification.');
+    } catch (e) {
+      if (mounted) setState(() => message = 'Save failed: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
