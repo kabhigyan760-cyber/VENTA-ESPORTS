@@ -231,6 +231,27 @@ class TournamentPage extends StatelessWidget {
     ])),
     const SizedBox(height: 12),
     const TournamentCard(game: 'SQUAD ARENA', title: 'Squad Clash Cup', fee: 'Coming Soon', prize: 'Registration not open', tag: 'SOON'),
+    const SizedBox(height: 22),
+    const Text('My Registrations', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('registrations')
+          .where('uid', isEqualTo: FirebaseAuth.instance.currentUser!.uid).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('Registrations load nahi ho paaye. Firestore rules check karo.', style: TextStyle(color: Colors.white54));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        if (snapshot.data!.docs.isEmpty) return const Text('Abhi kisi tournament mein registration nahi hai.', style: TextStyle(color: Colors.white54));
+        return Column(children: snapshot.data!.docs.map((doc) {
+          final data = doc.data();
+          return Card(color: panel, child: ListTile(
+            leading: const Icon(Icons.confirmation_number_outlined, color: blue),
+            title: Text((data['tournamentTitle'] as String?) ?? 'Tournament'),
+            subtitle: Text((data['status'] as String?) ?? 'Registration submitted'),
+            trailing: const Icon(Icons.check_circle_outline, color: Colors.greenAccent),
+          ));
+        }).toList());
+      },
+    ),
     const SizedBox(height: 12),
     const Text('Only free registration is enabled right now. Paid entry stays disabled until secure payment verification is added.', style: TextStyle(color: Colors.white54, fontSize: 11)),
   ]);
