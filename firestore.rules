@@ -26,6 +26,19 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /users/{userId}/profile/{profileId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn()
+        && request.auth.uid == userId
+        && profileId == 'public'
+        && request.resource.data.keys().hasOnly(['gameUid', 'updatedAt'])
+        && request.resource.data.gameUid is string
+        && request.resource.data.gameUid.size() >= 3
+        && request.resource.data.gameUid.size() <= 40
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /users/{userId}/wallet/{walletId} {
       allow read: if signedIn() && request.auth.uid == userId;
       allow write: if false;
