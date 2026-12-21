@@ -18,10 +18,10 @@ const blue = Color(0xFF38BDF8);
 // Refresh Firebase's ID token before owner writes so the email_verified
 // claim used by Firestore Security Rules is current.
 Future<User> _requireVerifiedOwner() async {
-  var user = FirebaseAuth.instance.currentUser;
-  if (user == null) throw StateError('Please sign in with the owner account.');
-  await user.reload();
-  user = FirebaseAuth.instance.currentUser;
+  final signedInUser = FirebaseAuth.instance.currentUser;
+  if (signedInUser == null) throw StateError('Please sign in with the owner account.');
+  await signedInUser.reload();
+  final user = FirebaseAuth.instance.currentUser;
   if (user == null || user.email?.toLowerCase() != 'abhigyankumar899@gmail.com') {
     throw StateError('Sign in with the configured owner email: abhigyankumar899@gmail.com.');
   }
