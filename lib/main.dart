@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';\nimport 'package:firebase_core/firebase_core.dart';\nimport 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 void main() async {\n  WidgetsFlutterBinding.ensureInitialized();\n  await Firebase.initializeApp();\n  runApp(const VentaEsportsApp());\n}
 
@@ -186,14 +187,105 @@ class TournamentCard extends StatelessWidget {
 
 class TournamentPage extends StatelessWidget {
   const TournamentPage({super.key});
+
+  Future<void> _register(BuildContext context, String tournamentId, String title) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final ref = FirebaseFirestore.instance.collection('registrations').doc('${user.uid}_$tournamentId');
+    try {
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final existing = await tx.get(ref);
+        if (existing.exists) throw Exception('You are already registered for this tournament.');
+        tx.set(ref, {
+          'uid': user.uid,
+          'email': user.email ?? '',
+          'tournamentId': tournamentId,
+          'tournamentTitle': title,
+          'feePaise': 0,
+          'status': 'registered',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      });
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Registration successful!')));
+    } on FirebaseException catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Registration failed: ${e.message ?? e.code}')));
+    } catch (e) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [const Text('Tournaments', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)), const SizedBox(height: 8), const Text('Find your next competition', style: TextStyle(color: Colors.white60)), const SizedBox(height: 20), const TournamentCard(game: 'BATTLE ROYALE', title: 'Venta Weekly Showdown', fee: 'Free Entry', prize: 'Prize pool announced soon', tag: 'OPEN'), const TournamentCard(game: 'SQUAD ARENA', title: 'Squad Clash Cup', fee: 'Coming Soon', prize: 'Registration not open', tag: 'SOON')]);
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(20), children: [
+    const Text('Tournaments', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+    const SizedBox(height: 8),
+    const Text('Find your next competition', style: TextStyle(color: Colors.white60)),
+    const SizedBox(height: 20),
+    Container(padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('BATTLE ROYALE', style: TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
+      const SizedBox(height: 10),
+      const Text('Venta Weekly Showdown', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 6),
+      const Text('Free Entry • Open for registration', style: TextStyle(color: Colors.white60)),
+      const SizedBox(height: 14),
+      SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: () => _register(context, 'weekly_showdown', 'Venta Weekly Showdown'), icon: const Icon(Icons.sports_esports), label: const Text('REGISTER FREE'))),
+    ])),
+    const SizedBox(height: 12),
+    const TournamentCard(game: 'SQUAD ARENA', title: 'Squad Clash Cup', fee: 'Coming Soon', prize: 'Registration not open', tag: 'SOON'),
+    const SizedBox(height: 12),
+    const Text('Only free registration is enabled right now. Paid entry stays disabled until secure payment verification is added.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+  ]);
 }
 
 class WalletPage extends StatelessWidget {
   const WalletPage({super.key});
+
   @override
-  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.account_balance_wallet, size: 60, color: purple), const SizedBox(height: 16), const Text('Wallet', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)), const SizedBox(height: 10), const Text('₹0.00', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900)), const SizedBox(height: 16), const Text('Recharge and transaction history will be enabled after secure backend and payment gateway setup.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60)), const SizedBox(height: 18), const Chip(label: Text('PAYMENTS NOT ENABLED'))])));
+  Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final wallet = FirebaseFirestore.instance.collection('users').doc(uid).collection('wallet').doc('summary');
+    final transactions = FirebaseFirestore.instance.collection('users').doc(uid).collection('transactions').orderBy('createdAt', descending: true).limit(20);
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      const Text('Wallet', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 18),
+      StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: wallet.snapshots(),
+        builder: (context, snapshot) {
+          final data = snapshot.data?.data();
+          final paise = (data?['balancePaise'] as num?)?.toInt() ?? 0;
+          return Container(padding: const EdgeInsets.all(22), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF30205D), Color(0xFF121A35)]), borderRadius: BorderRadius.circular(20)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('AVAILABLE BALANCE', style: TextStyle(color: Colors.white70, fontSize: 11, letterSpacing: 1)),
+            const SizedBox(height: 10),
+            Text('₹${(paise / 100).toStringAsFixed(2)}', style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            const Text('Live wallet balance • Top-ups are disabled until payment gateway setup.', style: TextStyle(color: Colors.white60, fontSize: 11)),
+            if (snapshot.hasError) const Text('Could not load wallet. Check Firestore rules.', style: TextStyle(color: Colors.redAccent)),
+          ]);
+        },
+      ),
+      const SizedBox(height: 22),
+      const Text('Transaction History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: transactions.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('Transaction history unavailable. Check Firestore rules.', style: TextStyle(color: Colors.white54));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          if (snapshot.data!.docs.isEmpty) return const Text('No transactions yet.', style: TextStyle(color: Colors.white54));
+          return Column(children: snapshot.data!.docs.map((doc) {
+            final d = doc.data();
+            final amount = ((d['amountPaise'] as num?)?.toInt() ?? 0) / 100;
+            final credit = d['type'] == 'credit';
+            return Card(color: panel, child: ListTile(
+              leading: Icon(credit ? Icons.add_circle : Icons.remove_circle, color: credit ? Colors.greenAccent : Colors.orangeAccent),
+              title: Text((d['description'] as String?) ?? 'Wallet transaction'),
+              subtitle: Text((d['status'] as String?) ?? 'Recorded'),
+              trailing: Text('${credit ? '+' : '-'}₹${amount.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+            ));
+          }).toList());
+        },
+      ),
+    ]);
+  }
 }
 
 class ProfilePage extends StatelessWidget {
