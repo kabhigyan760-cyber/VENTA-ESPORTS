@@ -35,11 +35,38 @@ jobs:
           flutter create --platforms=android --org com.venta --project-name ventaesports "$RUNNER_TEMP/venta_android"
           rm -rf android
           cp -R "$RUNNER_TEMP/venta_android/android" android
-          mkdir -p android/app
           cp "$RUNNER_TEMP/google-services.json" android/app/google-services.json
-          sed -i 's/applicationId "com.venta.ventaesports"/applicationId "Com.venta.ventaesports"/' android/app/build.gradle
-          sed -i '/id "dev.flutter.flutter-gradle-plugin"/a\    id "com.google.gms.google-services"' android/app/build.gradle
-          sed -i '/id "org.jetbrains.kotlin.android" version/a\    id "com.google.gms.google-services" version "4.4.2" apply false' android/settings.gradle
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          app = Path("android/app/build.gradle.kts")
+          settings = Path("android/settings.gradle.kts")
+          a = app.read_text()
+          s = settings.read_text()
+
+          a = a.replace(
+              'id("dev.flutter.flutter-gradle-plugin")',
+              'id("dev.flutter.flutter-gradle-plugin")\n    id("com.google.gms.google-services")'
+          )
+          a = a.replace(
+              'applicationId = "com.venta.ventaesports"',
+              'applicationId = "Com.venta.ventaesports"'
+          )
+          if 'id("com.google.gms.google-services")' not in s:
+              s = re.sub(
+                  r'(id\("org.jetbrains.kotlin.android"[^\n]*\))',
+                  r'\1\n    id("com.google.gms.google-services") version "4.4.2" apply false',
+                  s,
+                  count=1
+              )
+          if 'id("com.google.gms.google-services")' not in a:
+              raise SystemExit("Google Services plugin was not added to app Gradle file")
+          if 'id("com.google.gms.google-services")' not in s:
+              raise SystemExit("Google Services plugin version was not added to settings Gradle file")
+          app.write_text(a)
+          settings.write_text(s)
+          PY
 
       - name: Resolve Flutter packages
         run: flutter pub get
