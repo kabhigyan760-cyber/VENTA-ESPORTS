@@ -892,6 +892,30 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
   bool get isOwner => FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'abhigyankumar899@gmail.com';
   CollectionReference<Map<String, dynamic>> get tournaments => FirebaseFirestore.instance.collection('tournaments');
 
+  Future<void> _publishTournament() async {
+    final id = tournamentId.text.trim();
+    final title = tournamentTitle.text.trim();
+    if (id.isEmpty || title.length < 3) {
+      setState(() => message = 'Tournament ID aur kam se kam 3-character title bharna zaroori hai.');
+      return;
+    }
+    setState(() { busy = true; message = null; });
+    try {
+      await tournaments.doc(id).set({
+        'title': title,
+        'game': 'BATTLE ROYALE',
+        'status': 'open',
+        'updatedAt': FieldValue.serverTimestamp(),
+        'publishedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) setState(() => message = 'Tournament player list ke liye publish ho gaya.');
+    } on FirebaseException catch (e) {
+      if (mounted) setState(() => message = 'Publish failed: ${e.message ?? e.code}. Owner email verify aur Firestore rules check karo.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> _saveMatch() async {
     final id = tournamentId.text.trim();
     if (id.isEmpty || matchId.text.trim().isEmpty || matchPassword.text.trim().isEmpty) {
@@ -980,6 +1004,12 @@ class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
       TextField(controller: tournamentId, decoration: const InputDecoration(labelText: 'Tournament ID (example: weekly_showdown)', border: OutlineInputBorder())),
       const SizedBox(height: 10),
       TextField(controller: tournamentTitle, decoration: const InputDecoration(labelText: 'Tournament title', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      SizedBox(width: double.infinity, child: OutlinedButton.icon(
+        onPressed: busy ? null : _publishTournament,
+        icon: const Icon(Icons.publish),
+        label: Text(busy ? 'SAVING…' : 'PUBLISH TOURNAMENT TO PLAYERS'),
+      )),
       const SizedBox(height: 10),
       TextField(controller: matchId, decoration: const InputDecoration(labelText: 'Match ID', border: OutlineInputBorder())),
       const SizedBox(height: 10),
