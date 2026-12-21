@@ -42,7 +42,12 @@ class AuthGate extends StatelessWidget {
       if (snapshot.connectionState == ConnectionState.waiting) {
         return const Scaffold(body: Center(child: CircularProgressIndicator()));
       }
-      return snapshot.data == null ? const AuthPage() : const MainShell();
+      final user = snapshot.data;
+      if (user == null) return const AuthPage();
+      if (user.email?.toLowerCase() == 'abhigyankumar899@gmail.com') {
+        return const OwnerShell();
+      }
+      return const MainShell();
     },
   );
 }
@@ -128,7 +133,6 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int selected = 0;
-  bool get isOwner => FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'abhigyankumar899@gmail.com';
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[const HomePage(), const TournamentPage(), const WalletPage(), const ProfilePage()];
@@ -138,11 +142,6 @@ class _MainShellState extends State<MainShell> {
       const NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
       const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
     ];
-    if (isOwner) {
-      pages.add(const OwnerDashboardPage());
-      destinations.add(const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings), label: 'Owner'));
-    }
-    if (selected >= pages.length) selected = 0;
     return Scaffold(
       body: SafeArea(child: pages[selected]),
       bottomNavigationBar: NavigationBar(
@@ -154,6 +153,25 @@ class _MainShellState extends State<MainShell> {
       ),
     );
   }
+}
+
+class OwnerShell extends StatelessWidget {
+  const OwnerShell({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('VENTA OWNER PANEL'),
+      backgroundColor: const Color(0xFF101321),
+      actions: [
+        IconButton(
+          tooltip: 'Sign out',
+          onPressed: () => FirebaseAuth.instance.signOut(),
+          icon: const Icon(Icons.logout),
+        ),
+      ],
+    ),
+    body: const SafeArea(child: OwnerDashboardPage()),
+  );
 }
 
 class HomePage extends StatelessWidget {
