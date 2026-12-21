@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "305735145411",
+    "project_id": "venta-esports",
+    "storage_bucket": "venta-esports.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:305735145411:android:7f951183087e4a7f8e0f76",
+        "android_client_info": {
+          "package_name": "Com.venta.ventaesports"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCb20taCVXu5gYm-W4FsHn54yZxVQYgnm8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
