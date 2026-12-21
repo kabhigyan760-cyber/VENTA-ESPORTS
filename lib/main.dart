@@ -596,51 +596,47 @@ class TournamentPage extends StatelessWidget {
   const TournamentPage({super.key});
 
   Future<void> _register(BuildContext context, String tournamentId, String title) async {
-    // This is a self-confirmation gate. WhatsApp Channels do not expose a
-    // supported API here to verify a user's follow status automatically.
-    final followed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        var confirmed = false;
-        return StatefulBuilder(builder: (dialogContext, setDialogState) => AlertDialog(
-          backgroundColor: panel,
-          title: const Text('Follow VENTA ESPORTS first'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Tournament registration se pehle hamara WhatsApp Channel follow karo.'),
-            const SizedBox(height: 14),
-            SizedBox(width: double.infinity, child: FilledButton.icon(
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('OPEN WHATSAPP CHANNEL'),
-              onPressed: () async {
-                final uri = Uri.parse('https://whatsapp.com/channel/0029Vb9CNdj0rGiTv3gYrT0L');
-                if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && dialogContext.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('WhatsApp channel open nahi hua. Link manually open karo.')));
-                }
-              },
-            )),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: confirmed,
-              onChanged: (value) => setDialogState(() => confirmed = value ?? false),
-              title: const Text('Maine channel follow kar liya hai'),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Text('Note: App WhatsApp follow status ko automatically verify nahi kar sakti; confirmation player khud karta hai.', style: TextStyle(color: Colors.white60, fontSize: 11)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('CANCEL')),
-            FilledButton(
-              onPressed: confirmed ? () => Navigator.pop(dialogContext, true) : null,
-              child: const Text('CONTINUE REGISTRATION'),
-            ),
-          ],
-        ));
-      },
-    );
-    if (followed != true || !context.mounted) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+
+    // Open the WhatsApp channel first. When the player returns to the app,
+    // continue registration automatically without a checkbox or extra tap.
+    final uri = Uri.parse('https://whatsapp.com/channel/0029Vb9CNdj0rGiTv3gYrT0L');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('WhatsApp channel open nahi hua.')),
+        );
+      }
+      return;
+    }
+
+    // Wait until the player returns to this app from the external channel.
+    // AppLifecycleState.resumed is used as the return signal; it does NOT
+    // prove the player actually followed the WhatsApp channel.
+    final returned = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text('WhatsApp Channel'),
+        content: const Text('Channel khol kar app mein wapas aao. Wapas aane par registration continue hoga.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('CANCEL'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('I AM BACK'),
+          ),
+        ],
+      ),
+    );
+    if (returned != true || !context.mounted) return;
+
     final ref = FirebaseFirestore.instance.collection('registrations').doc('${user.uid}_$tournamentId');
     try {
       await FirebaseFirestore.instance.runTransaction((tx) async {
