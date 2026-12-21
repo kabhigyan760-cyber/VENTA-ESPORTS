@@ -592,55 +592,45 @@ class TournamentCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(margin: const EdgeInsets.only(bottom: 12), padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white10)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Text(game, style: const TextStyle(color: blue, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)), const Spacer(), Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: purple.withOpacity(.2), borderRadius: BorderRadius.circular(20)), child: Text(tag, style: const TextStyle(color: purple, fontSize: 10, fontWeight: FontWeight.bold)))]), const SizedBox(height: 12), Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)), const SizedBox(height: 8), Row(children: [const Icon(Icons.confirmation_number_outlined, size: 16, color: Colors.white54), const SizedBox(width: 6), Text(fee, style: const TextStyle(color: Colors.white70)), const Spacer(), Text(prize, style: const TextStyle(color: Colors.white54, fontSize: 11))]) ]));
 }
 
+class _ReturnToAppObserver extends WidgetsBindingObserver {
+  final Completer<void> returned = Completer<void>();
+  bool leftApp = false;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      leftApp = true;
+    } else if (state == AppLifecycleState.resumed && leftApp && !returned.isCompleted) {
+      returned.complete();
+    }
+  }
+}
+
 class TournamentPage extends StatelessWidget {
   const TournamentPage({super.key});
 
   Future<void> _register(BuildContext context, String tournamentId, String title) async {
-    // This is a self-confirmation gate. WhatsApp Channels do not expose a
-    // supported API here to verify a user's follow status automatically.
-    final followed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        var confirmed = false;
-        return StatefulBuilder(builder: (dialogContext, setDialogState) => AlertDialog(
-          backgroundColor: panel,
-          title: const Text('Follow VENTA ESPORTS first'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Tournament registration se pehle hamara WhatsApp Channel follow karo.'),
-            const SizedBox(height: 14),
-            SizedBox(width: double.infinity, child: FilledButton.icon(
-              icon: const Icon(Icons.open_in_new),
-              label: const Text('OPEN WHATSAPP CHANNEL'),
-              onPressed: () async {
-                final uri = Uri.parse('https://whatsapp.com/channel/0029Vb9CNdj0rGiTv3gYrT0L');
-                if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && dialogContext.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('WhatsApp channel open nahi hua. Link manually open karo.')));
-                }
-              },
-            )),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              value: confirmed,
-              onChanged: (value) => setDialogState(() => confirmed = value ?? false),
-              title: const Text('Maine channel follow kar liya hai'),
-              controlAffinity: ListTileControlAffinity.leading,
-            ),
-            const Text('Note: App WhatsApp follow status ko automatically verify nahi kar sakti; confirmation player khud karta hai.', style: TextStyle(color: Colors.white60, fontSize: 11)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('CANCEL')),
-            FilledButton(
-              onPressed: confirmed ? () => Navigator.pop(dialogContext, true) : null,
-              child: const Text('CONTINUE REGISTRATION'),
-            ),
-          ],
-        ));
-      },
-    );
-    if (followed != true || !context.mounted) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+
+    // Open WhatsApp and automatically continue when the app resumes.
+    // Resume means return to app, not verified channel follow.
+    final uri = Uri.parse('https://whatsapp.com/channel/0029Vb9CNdj0rGiTv3gYrT0L');
+    final resumeWaiter = _ReturnToAppObserver();
+    WidgetsBinding.instance.addObserver(resumeWaiter);
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('WhatsApp channel open nahi hua.')));
+        return;
+      }
+      await resumeWaiter.returned.future.timeout(const Duration(minutes: 5));
+    } on TimeoutException {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('App mein wapas aane par registration try karo.')));
+      return;
+    } finally {
+      WidgetsBinding.instance.removeObserver(resumeWaiter);
+    }
+    if (!context.mounted) return;
     final ref = FirebaseFirestore.instance.collection('registrations').doc('${user.uid}_$tournamentId');
     try {
       await FirebaseFirestore.instance.runTransaction((tx) async {
