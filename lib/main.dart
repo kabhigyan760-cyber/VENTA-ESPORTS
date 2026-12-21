@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/services.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -127,9 +128,21 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int selected = 0;
-  final pages = const [HomePage(), TournamentPage(), WalletPage(), ProfilePage()];
+  bool get isOwner => FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'abhigyankumar899@gmail.com';
   @override
   Widget build(BuildContext context) {
+    final pages = <Widget>[const HomePage(), const TournamentPage(), const WalletPage(), const ProfilePage()];
+    final destinations = <NavigationDestination>[
+      const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+      const NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'Tournaments'),
+      const NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
+      const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+    ];
+    if (isOwner) {
+      pages.add(const OwnerDashboardPage());
+      destinations.add(const NavigationDestination(icon: Icon(Icons.admin_panel_settings_outlined), selectedIcon: Icon(Icons.admin_panel_settings), label: 'Owner'));
+    }
+    if (selected >= pages.length) selected = 0;
     return Scaffold(
       body: SafeArea(child: pages[selected]),
       bottomNavigationBar: NavigationBar(
@@ -137,12 +150,7 @@ class _MainShellState extends State<MainShell> {
         indicatorColor: purple.withOpacity(.22),
         selectedIndex: selected,
         onDestinationSelected: (i) => setState(() => selected = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.emoji_events_outlined), selectedIcon: Icon(Icons.emoji_events), label: 'Tournaments'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
-        ],
+        destinations: destinations,
       ),
     );
   }
@@ -371,6 +379,175 @@ class WalletPage extends StatelessWidget {
           }).toList());
         },
       ),
+    ]);
+  }
+}
+
+
+class OwnerDashboardPage extends StatefulWidget {
+  const OwnerDashboardPage({super.key});
+  @override
+  State<OwnerDashboardPage> createState() => _OwnerDashboardPageState();
+}
+
+class _OwnerDashboardPageState extends State<OwnerDashboardPage> {
+  final tournamentId = TextEditingController();
+  final tournamentTitle = TextEditingController();
+  final matchId = TextEditingController();
+  final matchPassword = TextEditingController();
+  final winnerUid = TextEditingController();
+  final prizeTitle = TextEditingController();
+  final prizeAmount = TextEditingController();
+  String prizeStatus = 'pending';
+  bool busy = false;
+  String? message;
+
+  bool get isOwner => FirebaseAuth.instance.currentUser?.email?.toLowerCase() == 'abhigyankumar899@gmail.com';
+  CollectionReference<Map<String, dynamic>> get tournaments => FirebaseFirestore.instance.collection('tournaments');
+
+  Future<void> _saveMatch() async {
+    final id = tournamentId.text.trim();
+    if (id.isEmpty || matchId.text.trim().isEmpty || matchPassword.text.trim().isEmpty) {
+      setState(() => message = 'Tournament ID, Match ID aur password teeno bharna zaroori hai.');
+      return;
+    }
+    setState(() { busy = true; message = null; });
+    try {
+      await tournaments.doc(id).set({
+        'title': tournamentTitle.text.trim().isEmpty ? id : tournamentTitle.text.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      await tournaments.doc(id).collection('matchDetails').doc('credentials').set({
+        'matchId': matchId.text.trim(),
+        'password': matchPassword.text.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) setState(() => message = 'Match details securely saved for this tournament.');
+    } on FirebaseException catch (e) {
+      if (mounted) setState(() => message = 'Save failed: ${e.message ?? e.code}. Owner email verify karo aur Firestore rules publish karo.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _saveWinner() async {
+    final tid = tournamentId.text.trim();
+    final uid = winnerUid.text.trim();
+    if (tid.isEmpty || uid.isEmpty || prizeTitle.text.trim().isEmpty) {
+      setState(() => message = 'Tournament ID, winner UID aur prize title bharna zaroori hai.');
+      return;
+    }
+    setState(() { busy = true; message = null; });
+    try {
+      await tournaments.doc(tid).collection('results').doc(uid).set({
+        'uid': uid,
+        'prizeTitle': prizeTitle.text.trim(),
+        'prizeAmount': prizeAmount.text.trim(),
+        'payoutStatus': prizeStatus,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) setState(() => message = 'Winner aur prize status saved.');
+    } on FirebaseException catch (e) {
+      if (mounted) setState(() => message = 'Save failed: ${e.message ?? e.code}. Firestore rules publish check karo.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    tournamentId.dispose(); tournamentTitle.dispose(); matchId.dispose();
+    matchPassword.dispose(); winnerUid.dispose(); prizeTitle.dispose(); prizeAmount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!isOwner) return const Center(child: Text('Access denied.'));
+    final user = FirebaseAuth.instance.currentUser!;
+    if (!user.emailVerified) {
+      return ListView(padding: const EdgeInsets.all(20), children: [
+        const Text('Owner Dashboard', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 16),
+        const Text('Owner email verification required. Verify the owner email before using admin controls.', style: TextStyle(color: Colors.orangeAccent)),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () async {
+          try {
+            await user.sendEmailVerification();
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Verification email sent.')));
+          } catch (e) {
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not send verification email: $e')));
+          }
+        }, child: const Text('SEND VERIFICATION EMAIL')),
+      ]);
+    }
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      const Text('Owner Dashboard', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+      const SizedBox(height: 6),
+      const Text('Admin controls • Match access • Winner records', style: TextStyle(color: Colors.white60)),
+      const SizedBox(height: 18),
+      Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.greenAccent.withOpacity(.35))), child: const Row(children: [Icon(Icons.verified_user, color: Colors.greenAccent), SizedBox(width: 10), Expanded(child: Text('Verified owner account', style: TextStyle(fontWeight: FontWeight.bold)))])),
+      const SizedBox(height: 22),
+      const Text('Tournament & Match ID / Password', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      TextField(controller: tournamentId, decoration: const InputDecoration(labelText: 'Tournament ID (example: weekly_showdown)', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      TextField(controller: tournamentTitle, decoration: const InputDecoration(labelText: 'Tournament title', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      TextField(controller: matchId, decoration: const InputDecoration(labelText: 'Match ID', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      TextField(controller: matchPassword, obscureText: true, decoration: const InputDecoration(labelText: 'Match password', border: OutlineInputBorder())),
+      const SizedBox(height: 12),
+      FilledButton.icon(onPressed: busy ? null : _saveMatch, icon: const Icon(Icons.lock_outline), label: Text(busy ? 'SAVING…' : 'SAVE MATCH DETAILS')),
+      const SizedBox(height: 24),
+      const Divider(color: Colors.white24),
+      const SizedBox(height: 12),
+      const Text('Winner & Prize Management', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      TextField(controller: winnerUid, decoration: const InputDecoration(labelText: 'Winner player UID', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      TextField(controller: prizeTitle, decoration: const InputDecoration(labelText: 'Prize title / description', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      TextField(controller: prizeAmount, keyboardType: TextInputType.text, decoration: const InputDecoration(labelText: 'Prize amount / item (record only)', border: OutlineInputBorder())),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<String>(
+        value: prizeStatus,
+        decoration: const InputDecoration(labelText: 'Prize status', border: OutlineInputBorder()),
+        items: const [
+          DropdownMenuItem(value: 'pending', child: Text('Pending')),
+          DropdownMenuItem(value: 'approved', child: Text('Approved')),
+          DropdownMenuItem(value: 'paid', child: Text('Paid / delivered')),
+        ],
+        onChanged: busy ? null : (v) { if (v != null) setState(() => prizeStatus = v); },
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(onPressed: busy ? null : _saveWinner, icon: const Icon(Icons.emoji_events_outlined), label: Text(busy ? 'SAVING…' : 'SAVE WINNER & PRIZE')),
+      if (message != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(message!, style: TextStyle(color: message!.contains('failed') ? Colors.orangeAccent : Colors.greenAccent))),
+      const SizedBox(height: 20),
+      const Text('Recent registrations', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('registrations').orderBy('createdAt', descending: true).limit(30).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('Could not load registrations. Publish the updated Firestore rules.', style: TextStyle(color: Colors.white54));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          if (snapshot.data!.docs.isEmpty) return const Text('No registrations yet.', style: TextStyle(color: Colors.white54));
+          return Column(children: snapshot.data!.docs.map((doc) {
+            final d = doc.data();
+            return Card(color: panel, child: ListTile(
+              leading: const Icon(Icons.person_outline, color: blue),
+              title: Text((d['email'] as String?) ?? (d['uid'] as String? ?? 'Player')),
+              subtitle: Text('${d['tournamentTitle'] ?? 'Tournament'} • ${d['status'] ?? 'registered'}'),
+              trailing: IconButton(icon: const Icon(Icons.copy, color: blue), onPressed: () {
+                Clipboard.setData(ClipboardData(text: (d['uid'] as String?) ?? ''));
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Player UID copied.')));
+              }),
+            ));
+          }).toList());
+        },
+      ),
+      const SizedBox(height: 12),
+      const Text('Prize status is a record only. This dashboard does not transfer money or trigger payouts.', style: TextStyle(color: Colors.white54, fontSize: 11)),
     ]);
   }
 }
